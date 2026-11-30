@@ -75,6 +75,12 @@ Keep logging out of tight loops; log slow/failed cases, not every success.
 ## Field app ☰ menu
 The Settings sheet (and the app switcher in it) renders for both the Route and Pipeline views; Pipeline has its own
 slim bottom bar with the ☰ button. (The old "pipeline bottom bar" inside the route-view fragment is dead code.)
+**The Field · Dispatch · Soil row (`src/AppSwitcher.jsx`) depends on the SERVER sign-in (`mts_sess`), not the Google token
+the app runs on.** The field app deliberately keeps working on its Google token when the server sign-in lapses (Testing
+mode ends refresh tokens after ~7 days), so the row can vanish while everything else looks fine (Nov 30 report; it used to
+also remember one failed check until a full reload). Now: it re-asks every time the menu opens, keeps the last good answer
+on the phone (`mts-app-perms`), and if the server says signed out it shows "Dispatch & Soil are hidden — your sign-in has
+lapsed. Tap to sign in again." (→ `/api/oauth/start`, same as the Reconnect bar). A phone known to be Field-only shows nothing.
 
 ## Phone vs computer
 `src/device.js` `isPhoneLike()` = primary pointer is coarse. Phone-only steps (RealWork hand-off after Done, its
