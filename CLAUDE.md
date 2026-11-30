@@ -267,6 +267,16 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   ANY/ALL); active filters as × chips + Clear all + "X of Y jobs"; filter kept per device (`mts-sched-filter`).
   Schedule: `candidates` (placed/scheduled/Purgatory/season/fit rules) → `passFilter` → sort (oldest, past promise,
   biggest, smallest, town, zone, nearest to a crew); Emergency/Priority always first. Job rows lead with the age ("329d").
+- SINGLEOPS CHECK (owner, Nov 30; `src/dispatch/SoCheck.jsx`, button in the Schedule toolbar; OFF SWITCH: `ENABLED` at the
+  top of that file). A double check, not a planner: the app owns the future plan; crews/foremen are ignored. Compares the
+  plan (last 2 weeks + next 4, `loadPlan`) with the last Visit-export upload (`data.asOf` = the upload day; `history.done`,
+  active `allJobs` with soStart/soStop): A done in SingleOps but still planned on/after the upload day → "Take those days
+  off" (removeFrom from that day); B planned days all over (last day before the upload, within 2 weeks) and not done →
+  "Carry to <next work day>" (moveTo, same crew) / "Back to the job list"; C planned but SingleOps has no overlapping date
+  → "Copy list" to enter/fix in SingleOps (owner copies the plan into SingleOps by hand); D scheduled in SingleOps (not
+  stump crews), not on the plan → info. "Fine as is" hides an item per device (`mts-socheck-dismissed`, keyed so it
+  returns if the item changes). All changes go through the Schedule's undoable actions (removeFrom/moveTo take an
+  optional entry for days outside the loaded week). No API: the owner uploads the export when he wants a check.
 - SCHEDULE → CREW LAYOUT = WORKBENCH (owner, Nov 25; replaced crews-across-the-top, which pushed the job list off screen
   and made dragging impossible): `.sched-bench` fills the screen (height calc(100vh − 150px)); LEFT = jobs (search / tags /
   sort on top; check-back + urgent banners and the list scroll; footer = count, Scheduled / Purgatory check boxes

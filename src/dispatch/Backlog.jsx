@@ -292,6 +292,7 @@ export default function Backlog() {
       setBusy("Saving…");
       await api("backlog", { method: "PUT", body: parsed });
       await load();
+      if (parsed.source === "singleops-visit-csv") sum.push("To check this upload against your plan (done / not done / not in SingleOps), open Schedule → Crew → “SingleOps check”.");
       setBusy(""); setSummary(sum);
     } catch (e) { setBusy(""); setErr(e.status ? `Couldn't save it (${e.message}).` : (e.message || String(e))); }
   };

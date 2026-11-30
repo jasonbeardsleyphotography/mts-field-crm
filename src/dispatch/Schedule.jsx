@@ -7,6 +7,7 @@ import { useBacklog } from "./useBacklog";
 import { fmtH, useHoursUnit, dayOsh } from "./hours";
 import JobFilter, { emptyFilter, passFilter } from "./JobFilter.jsx";
 import WeekBoard from "./WeekBoard.jsx";
+import SoCheck from "./SoCheck.jsx";
 import { PauseForm, promiseText, PurgatoryModal, CheckBackBanner } from "./Backlog.jsx";
 import { useJobPoints, loadMaps } from "./BacklogMap.jsx";
 import { shopGet, shopDays, shopPatch, shopSchedRange, stampNow, shopSettings, saveYard } from "./shop/shopApi";
@@ -505,7 +506,7 @@ export default function Schedule({ me }) {
   useHoursUnit();
   const [iso, setIso] = useState(() => sharedDay(isoOf(new Date())));
   useEffect(() => { setSharedDay(iso); }, [iso]);
-  const { data, jobs, pause, resume, remove: deleteJob } = useBacklog();
+  const { data, jobs, allJobs, pause, resume, remove: deleteJob } = useBacklog();
   const [rowAct, setRowAct] = useState(null);        // { ref, kind: "del" } on a backlog row
   const [purgJob, setPurgJob] = useState(null);      // the Purgatory pop-up
   const [seasonsOn, setSeasonsOn] = useState(() => { try { return JSON.parse(localStorage.getItem("mts-sched-seasons") || "{}"); } catch { return {}; } });
@@ -746,8 +747,8 @@ export default function Schedule({ me }) {
   /* ✕ = off the schedule FROM THIS DAY ON (owner, Nov 25): on day 2 of a 3-day job it finished on day 1 —
      day 1 stays, days 2 and 3 go. On the first day (or a one-day job) it comes off completely. */
   const OFF = { crew: null, days: null, parts: null, part: null };
-  const removeFrom = undoable((d, ref) => `Take off ${nameOf(ref)}`, async (dayIso, ref) => {
-    const e = (dayIso === iso ? assign : week[dayIso]?.assign || {})[ref] || {};
+  const removeFrom = undoable((d, ref) => `Take off ${nameOf(ref)}`, async (dayIso, ref, given) => {
+    const e = given || (dayIso === iso ? assign : week[dayIso]?.assign || {})[ref] || {};
     const days = (e.days && e.days.length ? [...e.days] : [dayIso]).sort();
     const keep = days.filter((d) => d < dayIso), drop = days.filter((d) => d >= dayIso);
     await Promise.all(drop.map((d) => saveDay(d, { [ref]: OFF })));
@@ -761,8 +762,8 @@ export default function Schedule({ me }) {
   });
   const remove = (ref) => removeFrom(iso, ref);
   /** Move a job (all its days) to another crew / day: it's re-planned from there. */
-  const moveTo = undoable((f, ref) => `Move ${nameOf(ref)}`, async (fromIso, ref, toIso, crew) => {
-    const e = (fromIso === iso ? assign : week[fromIso]?.assign || {})[ref] || {};
+  const moveTo = undoable((f, ref) => `Move ${nameOf(ref)}`, async (fromIso, ref, toIso, crew, given) => {
+    const e = given || (fromIso === iso ? assign : week[fromIso]?.assign || {})[ref] || {};
     if (fromIso === toIso && e.crew === crew) return;
     const gone = new Set(e.days && e.days.length ? e.days : [fromIso]);
     await Promise.all([...gone].map((d) => saveDay(d, { [ref]: { crew: null, days: null, parts: null, part: null } })));
@@ -879,6 +880,11 @@ export default function Schedule({ me }) {
         })}
         <button className="btn st" onClick={() => setIso(isoOf(addDays(new Date(iso + "T12:00:00"), 7)))}>›</button>
         <button className="btn st" onClick={() => setIso(today)}>Today</button>
+        <SoCheck data={data} allJobs={allJobs} today={today}
+                 crewName={(id) => ((board?.crews || []).find((c) => c.id === id) || Object.values(boards).flatMap((b) => [...(b?.crews || []), ...(b?.unstaffed || [])]).find((c) => c.id === id) || {}).name || "a crew"}
+                 onTakeOff={(ref, from, e) => removeFrom(from, ref, e)}
+                 onBackToList={(ref, first, e) => removeFrom(first, ref, e)}
+                 onCarry={(ref, from, to, crew, e) => moveTo(from, ref, to, crew, e)} />
         <button className="btn st" data-danger={undos.length ? 1 : 0} disabled={!undos.length || undoBusy} onClick={undo}
                 title={undos.length ? `Undo: ${undos[undos.length - 1].label} (Ctrl+Z)` : "Nothing to undo"}>
           ↶ Undo{undos.length ? ` · ${undos[undos.length - 1].label}` : ""}
