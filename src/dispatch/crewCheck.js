@@ -19,14 +19,27 @@ const norm = (t) => String(t || "").trim().toUpperCase().replace(/\s+/g, " ");
 //   Climbing / climbable / ground need no machine: every foreman can do them.
 // `later` = a later stage of the job (stump grinding): grouped and shown, but a
 //   tree crew is NOT expected to carry it, so it doesn't count against a crew.
+/* A unit can also COUNT AS another kind (owner, Nov 30: Bridgette is a chip truck that can serve as a wood truck).
+   Set per unit on the Equipment tab (asset.kinds); until it is edited, DEFAULT_ALSO applies. */
+export const ALSO_KINDS = [
+  { key: "WOOD", label: "Wood truck", checks: true },
+  { key: "CHIP", label: "Chip truck", checks: false },      // SingleOps has no chip-truck tag: a label for now
+  { key: "BUCKET", label: "Bucket truck", checks: true },
+  { key: "LIFT", label: "Lift", checks: true },
+  { key: "AVANT", label: "Avant", checks: true },
+];
+const DEFAULT_ALSO = { a15: ["WOOD", "CHIP"] };               // Bridgette (F550 chip truck)
+export const alsoOf = (a) => (Array.isArray(a?.kinds) ? a.kinds : DEFAULT_ALSO[a?.id] || []);
+const alsoIs = (a, k) => alsoOf(a).includes(k);
+
 const NEEDS = [
-  { tags: ["02 BUCKET"], label: "Bucket truck", what: "the bucket truck (F750 BUCKET)", aerial: true, ok: (a) => a.shape === "BUCKET" || /bucket/i.test(a.tag || "") },
-  { tags: ["02 LIFT", "02 LIFT REGULAR"], label: "Lift", what: "any spider lift (CMC 83HD, 83HD+, 100HD)", aerial: true, ok: (a) => a.shape === "SPIDER" },
+  { tags: ["02 BUCKET"], label: "Bucket truck", what: "the bucket truck (F750 BUCKET)", aerial: true, ok: (a) => a.shape === "BUCKET" || /bucket/i.test(a.tag || "") || alsoIs(a, "BUCKET") },
+  { tags: ["02 LIFT", "02 LIFT REGULAR"], label: "Lift", what: "any spider lift (CMC 83HD, 83HD+, 100HD)", aerial: true, ok: (a) => a.shape === "SPIDER" || alsoIs(a, "LIFT") },
   { tags: ["02 LIFT TALL!"], label: "Tall lift (CMC 100HD)", what: "the CMC 100HD — needed when tagged alone; with LIFT too it's preferred but an 83 ft lift can do it", ok: (a) => a.code === "100" || /100HD/i.test(a.name || "") },
-  { tags: ["03 AVANT"], label: "Avant", what: "any Avant", ok: (a) => a.shape === "LOADER" },
+  { tags: ["03 AVANT"], label: "Avant", what: "any Avant", ok: (a) => a.shape === "LOADER" || alsoIs(a, "AVANT") },
   { tags: ["03 AVANT_BIG"], label: "Big Avant (755i)", what: "the Avant 755i", ok: (a) => /755/.test(`${a.name} ${a.spec}`) },
   { tags: ["03 BIG CHIP"], label: "Big chipper (19XPC)", what: "a Bandit 19XPC", ok: (a) => /19XPC/i.test(a.name || "") },
-  { tags: ["03 WOOD TRUCK"], label: "Wood truck", what: "a dump truck (WOOD TRUCK, RATTLIN LOG, the 2027 F750)", ok: (a) => a.cat === "DUMP TRUCK" },
+  { tags: ["03 WOOD TRUCK"], label: "Wood truck", what: "a dump truck (WOOD TRUCK, RATTLIN LOG, the 2027 F750) — or any unit set to “also counts as: Wood truck” (Bridgette)", ok: (a) => a.cat === "DUMP TRUCK" || alsoIs(a, "WOOD") },
   { tags: ["03 CRANE"], label: "Crane", what: "not in the fleet — book one", ok: () => false, note: "not in the fleet — book one" },
   { tags: ["07 STUMPS", "07 STUMP CLEANUP"], label: "Stump grinder", what: "the Rayco grinder — a later stage, not needed on the tree crew", ok: (a) => a.shape === "GRINDER", later: true },
 ];

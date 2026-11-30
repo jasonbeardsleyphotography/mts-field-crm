@@ -282,6 +282,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   of "400 Western Blvd" landed in New York City; a stored point outside the Rochester area is ignored and looked up again).
 - Equipment tab (Nov 25): no operation / yard / condition filters and no tallies; search only; "+ Add equipment" under the
   columns. Yard right column: At the yard is only as tall as its contents; Broken always on screen (min 190 px).
+- EQUIPMENT "ALSO COUNTS AS" (owner, Nov 30): a unit can count as another kind — `asset.kinds` (Wood truck / Chip truck /
+  Bucket truck / Lift / Avant; `ALSO_KINDS`, `alsoOf` in crewCheck, edited in the unit's sheet). `checkJob` honours it
+  (03 WOOD TRUCK is met by a dump truck OR any unit set to Wood truck; BUCKET / LIFT / AVANT likewise). "Chip truck" is only a
+  label (SingleOps has no chip-truck tag). Until edited, Bridgette (a15) defaults to Wood + Chip (`DEFAULT_ALSO`); once
+  `kinds` exists, it wins. The YARD (Brighton / Rush Scottsville / Off-site) choice is GONE from the unit sheet, the Add
+  sheet and the tiles (data field `yard` left in storage, unused).
 - Tab order (owner, Nov 23): Shop Board · Schedule · Backlog · Quick pick · Comms; Shop Board is the default tab.
 - COMMS tab (owner, Nov 25; `src/dispatch/Comms.jsx`, open to dispatch OR shop users): phone-first group texts. Big
   buttons: Active today (everyone not off that day: office + yard + crews), All company (everyone), then one per crew

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { shopGet, shopDays, shopPatch, shopPresence, stampNow, changed, changedKeys } from "./shopApi";
-import { checkJob, problemLines } from "../crewCheck";
+import { checkJob, problemLines, alsoOf, ALSO_KINDS } from "../crewCheck";
 import { useWeekends } from "../weekends";
 import { sharedDay, setSharedDay } from "../sharedDay";
 
@@ -1986,7 +1986,7 @@ function AssetTile({ a, crewName, begin, onOpen, flash }) {
         <span className="sm-ic" style={{ "--mach": tones(a.fam).body, "--mach-lo": tones(a.fam).lo, "--mach-hi": tones(a.fam).hi }}><MachineChip shape={a.shape} /></span>
         <span className="sm-t">
           <span className="tile-name stencil">{a.name}</span>
-          <span className="tile-sub">{crewName ? `On ${crewName}` : a.yard || ""}{a.ops.length ? " · " + a.ops.join("/") : ""}</span>
+          <span className="tile-sub">{[crewName ? `On ${crewName}` : "", a.ops.length ? a.ops.join("/") : "", alsoOf(a).length ? "also " + alsoOf(a).map((k) => (ALSO_KINDS.find((x) => x.key === k) || { label: k }).label.toLowerCase()).join(" + ") : ""].filter(Boolean).join(" · ")}</span>
         </span>
         {a.status !== "running" && <span className="sm-st stencil" style={{ color: st.color, borderColor: st.color }}>{st.short}</span>}
       </button>
@@ -2846,11 +2846,17 @@ function AssetSheet({ a, core, iso, onClose, onStatus, onField, onToggleOp, onDe
         Pick more than one when a unit gets shared across service lines.
       </div>
 
-      <div className="fl stencil">YARD</div>
+      <div className="fl stencil">ALSO COUNTS AS</div>
       <div className="opts">
-        {["Brighton", "Rush Scottsville", "Off-site"].map((y) => (
-          <button key={y} className="opt stencil" data-on={a.yard === y ? 1 : 0} onClick={() => onField(a.id, "yard", y)}>{y}</button>
-        ))}
+        {ALSO_KINDS.map((k) => {
+          const cur = alsoOf(a), on = cur.includes(k.key);
+          return <button key={k.key} className="opt stencil" data-on={on ? 1 : 0}
+                         onClick={() => onField(a.id, "kinds", on ? cur.filter((x) => x !== k.key) : [...cur, k.key])}>{k.label}</button>;
+        })}
+      </div>
+      <div style={{ fontSize: 11, color: C.inkDim, marginTop: 8 }}>
+        For a unit that can do another unit's job — e.g. Bridgette, a chip truck that also serves as a wood truck. The Schedule then
+        counts it when a job is tagged for that kind (Wood truck, Bucket, Lift, Avant). “Chip truck” is just a label for now — SingleOps has no chip-truck tag.
       </div>
 
       <div className="fl stencil">ON A CREW TODAY</div>
@@ -2912,14 +2918,14 @@ function AddAssetSheet({ onClose, onCreate }) {
   const kinds = Object.keys(KIND_NAMES).map((top) => ({ top, tpl: SEED_ASSETS.find((x) => x.top === top) })).filter((k) => k.tpl);
   const [top, setTop] = useState("chipbody");
   const tpl = (kinds.find((k) => k.top === top) || kinds[0]).tpl;
-  const [f, setF] = useState({ name: "", plate: "", yard: "Brighton", tag: "" });
+  const [f, setF] = useState({ name: "", plate: "", tag: "" });
   const [ops, setOps] = useState(() => tpl.ops.slice());
   useEffect(() => { setOps(tpl.ops.slice()); }, [top]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => {
     const name = f.name.trim().toUpperCase(); if (!name) return;
     onCreate({
       name, vl: name.slice(0, 12), code: name.replace(/[^A-Z0-9]/g, "").slice(0, 4) || "NEW",
-      spec: KIND_NAMES[top] + (f.plate ? " · " + f.plate : ""), plate: f.plate.trim(), yard: f.yard, ops, status: "running", note: "",
+      spec: KIND_NAMES[top] + (f.plate ? " · " + f.plate : ""), plate: f.plate.trim(), yard: "", ops, status: "running", note: "",
       tag: f.tag.trim() || tpl.tag, cat: tpl.cat, shape: tpl.shape, top: tpl.top, fam: tpl.fam, hc: tpl.hc === "carried" ? "towed" : tpl.hc,
       ...(tpl.tt || tpl.rides ? { tt: tpl.tt || tpl.rides[0] } : {}), ...(tpl.pull ? { pull: tpl.pull.slice() } : {}), ...(tpl.avoid ? { avoid: tpl.avoid.slice() } : {}), ...(tpl.rides ? { rides: tpl.rides.slice() } : {}),
     });
@@ -2940,8 +2946,6 @@ function AddAssetSheet({ onClose, onCreate }) {
         <input className="srch" style={{ width: "100%" }} value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} placeholder="Plate (optional)" />
         <input className="srch" style={{ width: "100%" }} value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })} placeholder={`e.g. ${tpl.tag}`} />
       </div>
-      <div className="fl stencil">YARD</div>
-      <div className="opts">{["Brighton", "Rush Scottsville", "Off-site"].map((y) => <button key={y} className="opt stencil" data-on={f.yard === y ? 1 : 0} onClick={() => setF({ ...f, yard: y })}>{y}</button>)}</div>
       <div className="fl stencil">OPERATIONS</div>
       <div className="opts">{OP_ORDER.map((o) => { const on = ops.includes(o); return <button key={o} className="opt stencil" data-on={on ? 1 : 0} onClick={() => setOps(on ? ops.filter((x) => x !== o) : [...ops, o])}>{o}</button>; })}</div>
       <div className="act">
