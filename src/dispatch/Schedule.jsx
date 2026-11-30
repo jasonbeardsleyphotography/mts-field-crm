@@ -5,7 +5,8 @@ import JobHours from "./JobHours.jsx";
 import TagPill, { TagRow, TagStrip, TagStripKey } from "./TagPill.jsx";
 import { useBacklog } from "./useBacklog";
 import { fmtH, useHoursUnit, dayOsh } from "./hours";
-import TagFilter, { emptyTags, passTags } from "./TagFilter.jsx";
+import JobFilter, { emptyFilter, passFilter } from "./JobFilter.jsx";
+import WeekBoard from "./WeekBoard.jsx";
 import { PauseForm, promiseText, PurgatoryModal, CheckBackBanner } from "./Backlog.jsx";
 import { useJobPoints, loadMaps } from "./BacklogMap.jsx";
 import { shopGet, shopDays, shopPatch, shopSchedRange, stampNow, shopSettings, saveYard } from "./shop/shopApi";
@@ -509,7 +510,9 @@ export default function Schedule({ me }) {
   const [purgJob, setPurgJob] = useState(null);      // the Purgatory pop-up
   const [seasonsOn, setSeasonsOn] = useState(() => { try { return JSON.parse(localStorage.getItem("mts-sched-seasons") || "{}"); } catch { return {}; } });
   useEffect(() => { try { localStorage.setItem("mts-sched-seasons", JSON.stringify(seasonsOn)); } catch {} }, [seasonsOn]);
-  const [tagF, setTagF] = useState(emptyTags);
+  const [filt, setFiltS] = useState(() => { try { return { ...emptyFilter(), ...JSON.parse(localStorage.getItem("mts-sched-filter") || "{}") }; } catch { return emptyFilter(); } });
+  const setFilt = (f) => { setFiltS(f); try { localStorage.setItem("mts-sched-filter", JSON.stringify(f)); } catch {} };
+  const [trayOpen, setTrayOpen] = useState(true);
   const [pending, setPending] = useState(() => new Set());
   const [undos, setUndos] = useState([]);
   const [undoBusy, setUndoBusy] = useState(false);
@@ -519,16 +522,15 @@ export default function Schedule({ me }) {
   const [pausing, setPausing] = useState(false);
   const [board, setBoard] = useState(null);          // { core, crews, from }
   const [weekends, setWeekends] = useWeekends();
-  const [mode, setMode] = useState(() => { try { return localStorage.getItem("mts-sched-mode") || "day"; } catch { return "day"; } });
+  const [mode, setMode] = useState(() => { try { return localStorage.getItem("mts-sched-mode2") || "week"; } catch { return "week"; } });
   const [mapOpen, setMapOpenS] = useState(() => { try { return localStorage.getItem("mts-sched-map") !== "0"; } catch { return true; } });
   const setMapOpen = (v) => { setMapOpenS(v); try { localStorage.setItem("mts-sched-map", v ? "1" : "0"); } catch {} };
   const [dropOver, setDropOver] = useState(null);
-  useEffect(() => { try { localStorage.setItem("mts-sched-mode", mode); } catch {} }, [mode]);
+  useEffect(() => { try { localStorage.setItem("mts-sched-mode2", mode); } catch {} }, [mode]);
   const [boards, setBoards] = useState({});          // iso -> crews for that day (week view)
   const [assign, setAssign] = useState({});          // this day: ref -> { crew, order, label, hrs, at, by }
   const [week, setWeek] = useState({});              // iso -> assign (planned on other days)
   const [selected, setSelected] = useState(null);
-  const [q, setQ] = useState("");
   // list switches (owner, Nov 25: check boxes by the seasons instead of the "Hiding scheduled / Purgatory" button)
   const [showSched, setShowSchedS] = useState(() => { try { return localStorage.getItem("mts-sched-show-sched") === "1"; } catch { return false; } });
   const [showPurg, setShowPurgS] = useState(() => { try { return localStorage.getItem("mts-sched-show-purg") === "1"; } catch { return false; } });
@@ -767,26 +769,33 @@ export default function Schedule({ me }) {
     const A = { ...((toIso === iso ? assign : week[toIso]?.assign) || {}) }; delete A[ref];
     await addToDay(toIso, ref, crew, null, A);
   });
-  /* WENT LONG / FINISHED SHORT (owner, Nov 25): +1 day adds the crew's next work day to the job
-     (same share as its last day); −1 day drops its last day. The other days keep their hours. */
-  const changeDays = undoable((f, ref, delta) => `${delta > 0 ? "+1" : "−1"} day ${nameOf(ref)}`, async (fromIso, ref, delta) => {
-    const e = (fromIso === iso ? assign : week[fromIso]?.assign || {})[ref];
+  /* WENT LONG / FINISHED SHORT (owner, Nov 25; week board edge drag, Nov 30): set how many days a job
+     runs. Longer = the crew's next work days, each with the same share as its last day (the total grows);
+     shorter = its last days come off. The other days keep their hours. */
+  const setLength = undoable((f, ref, n) => `${nameOf(ref)} → ${n} day${n === 1 ? "" : "s"}`, async (fromIso, ref, newLen) => {
+    const e = (fromIso === iso ? assign : week[fromIso]?.assign || {})[ref] || (await shopGet(`sched.${fromIso}`))?.assign?.[ref];
     if (!e?.crew) return;
     const days = (e.days && e.days.length ? [...e.days] : [fromIso]).sort();
+    const n = Math.max(1, Math.min(30, Math.round(newLen)));
+    if (n === days.length) return;
     const getE = async (d) => (d === iso ? assign[ref] : week[d]?.assign?.[ref]) || (await shopGet(`sched.${d}`))?.assign?.[ref] || e;
     const olds = await Promise.all(days.map(getE));
     const shares = olds.map((x) => (x.parts ? (x.hrs || 0) : (x.hrs ?? e.total ?? 0)));
-    let newDays = days, newShares = shares, gone = null;
-    if (delta > 0) { newDays = [...days, nextWorkday(days[days.length - 1])]; newShares = [...shares, shares[shares.length - 1]]; }
-    else { if (days.length < 2) return; gone = days[days.length - 1]; newDays = days.slice(0, -1); newShares = shares.slice(0, -1); }
-    const n = newDays.length, total = newShares.reduce((t, h) => t + h, 0);
+    const newDays = days.slice(0, n), newShares = shares.slice(0, n), gone = days.slice(n);
+    while (newDays.length < n) { newDays.push(nextWorkday(newDays[newDays.length - 1])); newShares.push(shares[shares.length - 1]); }
+    const total = newShares.reduce((t, h) => t + h, 0);
     const base = { crew: e.crew, label: e.label, town: e.town, tags: e.tags, total };
     for (let k = 0; k < n; k++) {
       const order = k < olds.length ? (olds[k].order ?? 0) : -1;     // a new last day: first thing in the morning
       await saveDay(newDays[k], { [ref]: { ...base, hrs: newShares[k], order, parts: n > 1 ? n : null, days: n > 1 ? newDays : null, part: n > 1 ? k + 1 : null } });
     }
-    if (gone) await saveDay(gone, { [ref]: { crew: null, days: null, parts: null, part: null } });
+    for (const d of gone) await saveDay(d, { [ref]: { crew: null, days: null, parts: null, part: null } });
   });
+  const changeDays = (fromIso, ref, delta) => {
+    const e = (fromIso === iso ? assign : week[fromIso]?.assign || {})[ref];
+    if (!e?.crew) return;
+    return setLength(e.days?.[0] || fromIso, ref, (e.days?.length || 1) + delta);
+  };
   const move = undoable(() => "Reorder", (crew, idx, dir) => {
     const list = byCrew[crew] || []; const k = idx + dir;
     if (k < 0 || k >= list.length) return;
@@ -808,8 +817,8 @@ export default function Schedule({ me }) {
   }, [nearCrew, byCrew, points, jobs]);
   const fitC = fitCrew && board?.crews.find((c) => c.id === fitCrew);
   const fitLeft = fitC ? Math.max(0, dayOsh(peopleOn(fitC)) - (byCrew[fitC.id] || []).reduce((t, x) => t + entryHrs(x), 0)) : 0;
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
+  // the jobs that can go on the list at all (placed / scheduled / Purgatory / season / crew fit rules) …
+  const candidates = useMemo(() => {
     const on = fitC ? peopleOn(fitC) : 0;
     // placed on a crew (this day, or planned on another day) = off the list at once (pending = on its way to the server)
     return jobs.filter((j) => !assign[j.ref]?.crew && !pending.has(j.ref))
@@ -822,20 +831,21 @@ export default function Schedule({ me }) {
         if ((j.status === "sched" || j.nextVisit) && !showSched) return false;
         return true;
       })
-      .filter((j) => !s || `${j.name} ${j.ref} ${j.addr} ${j.zone} ${j.tags.join(" ")} ${j.paused?.reason || ""}`.toLowerCase().includes(s))
-      .filter((j) => passTags(j, tagF))
       .filter((j) => { const ks = seasonKeysOf(j.tags); return !ks.length || ks.some((k) => seasonsOn[k] !== false); })
-      .filter((j) => !fitC || checkJob(j.tags, fitC, board.core.assets, on).problems === 0)
-
-      // Emergency, then Priority jobs always sit at the top, whatever the sort
-      .sort((a, b) => urgency(a) - urgency(b) || (nearCrew ? (distTo[a.ref] ?? 1e9) - (distTo[b.ref] ?? 1e9)
-        : sort === "zone" ? (parseFloat(a.zone) || 99) - (parseFloat(b.zone) || 99)
-        : sort === "old" ? (b.days || 0) - (a.days || 0)
-        : sort === "big" ? (b.treeHrs || 0) - (a.treeHrs || 0)
-        : STATUS[a.status].rank - STATUS[b.status].rank || b.lateWeeks - a.lateWeeks));
-  }, [jobs, assign, pending, showSched, showPurg, plannedOn, q, sort, nearCrew, distTo, tagF, fitC, peopleOn, board, seasonsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+      .filter((j) => !fitC || checkJob(j.tags, fitC, board.core.assets, on).problems === 0);
+  }, [jobs, assign, pending, showSched, showPurg, plannedOn, fitC, peopleOn, board, seasonsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // … then the filter chooses which of them show, and the sort orders them (Emergency, then Priority, always first)
+  const list = useMemo(() => candidates.filter((j) => passFilter(j, filt))
+    .sort((a, b) => urgency(a) - urgency(b) || (nearCrew ? (distTo[a.ref] ?? 1e9) - (distTo[b.ref] ?? 1e9)
+      : sort === "zone" ? (parseFloat(a.zone) || 99) - (parseFloat(b.zone) || 99) || (b.days || 0) - (a.days || 0)
+      : sort === "old" ? (b.days || 0) - (a.days || 0)
+      : sort === "big" ? (b.treeHrs || 0) - (a.treeHrs || 0)
+      : sort === "small" ? (a.treeHrs || 0) - (b.treeHrs || 0)
+      : sort === "town" ? String(a.town || "").localeCompare(String(b.town || "")) || (b.days || 0) - (a.days || 0)
+      : STATUS[a.status].rank - STATUS[b.status].rank || b.lateWeeks - a.lateWeeks)),
+  [candidates, filt, sort, nearCrew, distTo]);
   const [limit, setLimit] = useState(80);
-  useEffect(() => setLimit(80), [q, showSched, showPurg, sort]);
+  useEffect(() => setLimit(80), [filt, showSched, showPurg, sort]);
   // Stable list for the map (a new array every render made it rebuild every
   // marker on each re-render, which could swallow a tap mid-rebuild).
   const mapJobs = useMemo(() => jobs.filter((j) => assign[j.ref]?.crew || list.includes(j)), [jobs, assign, list]);
@@ -855,7 +865,8 @@ export default function Schedule({ me }) {
         <button className="btn st" data-primary={mode === "week" ? 1 : 0} onClick={() => setMode((m) => (m === "week" ? "day" : "week"))}
                 title="Crews for the whole week on the right (drag jobs into any day)">{mode === "week" ? "▸ Day view" : "▾ Week view"}</button>
         <button className="btn st" onClick={() => setIso(isoOf(addDays(new Date(iso + "T12:00:00"), -7)))}>‹</button>
-        {(weekends ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]).map((i) => {
+        {mode === "week" && <b className="st" style={{ fontSize: 16, padding: "0 6px" }}>{new Date(weekDays[0] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })} – {new Date(weekDays[weekDays.length - 1] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</b>}
+        {mode !== "week" && (weekends ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]).map((i) => {
           const d = addDays(wkStart, i), di = isoOf(d);
           const n = Object.entries((di === iso ? { assign } : week[di])?.assign || {}).filter(([k, a]) => a?.crew && !k.startsWith("_")).length;
           return (
@@ -874,9 +885,9 @@ export default function Schedule({ me }) {
         </button>
         <span className="spacer" />
         <button className="chip st" data-on={weekends ? 1 : 0} onClick={() => setWeekends(!weekends)} title="Weekends are off unless this is on">{weekends ? "Weekends: ON" : "Weekends: off"}</button>
-        <button className="chip st" data-on={mapOpen ? 1 : 0} onClick={() => setMapOpen(!mapOpen)} title="Show or hide the map">{mapOpen ? "Map: on" : "Map: off"}</button>
+        {mode !== "week" && <button className="chip st" data-on={mapOpen ? 1 : 0} onClick={() => setMapOpen(!mapOpen)} title="Show or hide the map">{mapOpen ? "Map: on" : "Map: off"}</button>}
         <button className="btn st" onClick={() => setRulesOpen((o) => !o)}>Tag → equipment</button>
-        <span className="hint">{saving ? "Saving…" : board ? (board.from === iso ? "Crews from this day's Shop Board." : board.from === "standing" ? "Crews from the standing Shop Board setup." : `Crews from the Shop Board (same as ${board.from}).`) : ""}</span>
+        <span className="hint">{saving ? "Saving…" : mode === "week" ? "" : board ? (board.from === iso ? "Crews from this day's Shop Board." : board.from === "standing" ? "Crews from the standing Shop Board setup." : `Crews from the Shop Board (same as ${board.from}).`) : ""}</span>
       </div>
       {err && <div className="err" style={{ marginBottom: 8 }}>{err}</div>}
       <SoLeftovers me={me} onDone={() => location.reload()} />
@@ -887,7 +898,7 @@ export default function Schedule({ me }) {
           each scrolling on its own inside the screen — the page itself doesn't grow, so the list and every
           crew stay reachable while dragging. The crew chips across the top of the right side are always
           there as drop targets (and tap targets for a picked job). ═══ */}
-      <div className="sched-bench">
+      <div className={`sched-bench${mode === "week" ? " wk" : ""}${trayOpen ? "" : " notray"}`}>
         {/* ── LEFT: jobs to place ── */}
         <div className="bench-col card">
           <div className="bench-head" style={{ display: "grid", gap: 6 }}>
@@ -898,15 +909,9 @@ export default function Schedule({ me }) {
                 <div><button className="chip st" onClick={() => setFitCrew(null)}>Show every job</button></div>
               </div>
             )}
-            <input className="inp" placeholder="Search name, job #, street, zone, tag…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <TagFilter jobs={jobs} value={tagF} onChange={setTagF} compact />
-            <select className="inp" value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option value="old">Oldest first</option>
-              <option value="late">Most past promise first</option>
-              <option value="big">Biggest first</option>
-              <option value="zone">By zone</option>
-              {(board?.crews || []).filter((c) => (byCrew[c.id] || []).length).map((c) => <option key={c.id} value={`near:${c.id}`}>Nearest to {c.name}'s stops</option>)}
-            </select>
+            <JobFilter jobs={candidates} value={filt} onChange={setFilt} sort={sort} onSort={setSort} shown={list.length}
+                       sortOptions={[["old", "Oldest first"], ["late", "Most past promise"], ["big", "Biggest first"], ["small", "Smallest first"], ["town", "By town"], ["zone", "By zone"],
+                                     ...(board?.crews || []).filter((c) => (byCrew[c.id] || []).length).map((c) => [`near:${c.id}`, `Nearest to ${c.name}`])]} />
           </div>
           <div className="bench-scroll" style={{ display: "grid", gap: 4, alignContent: "start" }}>
             <CheckBackBanner jobs={jobs} onResume={resume} onEdit={(j) => setPurgJob(j)} />
@@ -924,7 +929,7 @@ export default function Schedule({ me }) {
                     {j.checkBack && <b title={`Check-back date ${j.paused?.until} reached — back in the list`} style={{ color: "#0b0e11", background: "#FFD54F", borderRadius: 2, padding: "0 5px", marginRight: 5, fontSize: 10.5 }}>⏰ BACK FROM PURGATORY</b>}
                     <b>{j.name}{j.paused ? ":" : ""}</b> {j.paused && <span style={{ color: "#d7c4ff" }}>{j.paused.reason}</span>} <span className="hint">#{j.ref}</span></div>
                   <div className="hint" style={{ fontSize: 11 }}>
-                    {j.town}{j.zone ? ` · Z${j.zone}` : ""} · {j.crew || "?"} · {Math.round(j.days || 0)} d · {j.status === "over" ? (j.seasonal ? j.dueText : `${Math.round(j.lateWeeks)} wk late`) : j.seasonal ? j.dueText : STATUS[j.status].label}
+                    <b className="mono" style={{ color: jobColor(j), fontWeight: 700 }} title="Days since it was sold">{Math.round(j.days || 0)}d</b> · {j.town}{j.zone ? ` · Z${j.zone}` : ""} · {j.crew || "?"} · {j.status === "over" ? (j.seasonal ? j.dueText : `${Math.round(j.lateWeeks)} wk late`) : j.seasonal ? j.dueText : STATUS[j.status].label}
                     {plannedOn[j.ref] ? ` · planned ${plannedOn[j.ref]}` : ""}{distTo[j.ref] != null ? ` · ${miles(distTo[j.ref])}` : ""}
                   </div>
                   <TagStrip tags={j.tags} />
@@ -950,7 +955,7 @@ export default function Schedule({ me }) {
           </div>
           {/* under the job list (owner, Nov 25): count, key, and the switches */}
           <div className="bench-foot" style={{ display: "grid", gap: 6 }}>
-            <div className="hint" style={{ padding: 0 }}>{list.length} jobs · {fmtH(list.reduce((t, j) => t + (j.treeHrs || 0), 0), 0)} tree work · {fmtH(list.reduce((t, j) => t + (j.grindHrs || 0), 0), 0)} stump. Drag onto a crew, or tap a job then a crew. Emergency / Priority always show; Purgatory jobs come back on their check-back date.</div>
+            <div className="hint" style={{ padding: 0 }}>{list.length} jobs · {fmtH(list.reduce((t, j) => t + (j.treeHrs || 0), 0), 0)} tree work · {fmtH(list.reduce((t, j) => t + (j.grindHrs || 0), 0), 0)} stump</div>
             <SeasonBar on={seasonsOn} setOn={setSeasonsOn} jobs={jobs} compact>
               <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5 }}><input type="checkbox" checked={showSched} onChange={(e) => setShowSched(e.target.checked)} /> Scheduled</label>
               <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5, marginRight: 6 }}><input type="checkbox" checked={showPurg} onChange={(e) => setShowPurg(e.target.checked)} /> Purgatory</label>
@@ -975,8 +980,9 @@ export default function Schedule({ me }) {
         <div className="bench-col card">
           <div className="bench-head" style={{ display: "grid", gap: 6 }}>
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-              <b className="st" style={{ fontSize: 12 }}>{mode === "week" ? "Week" : new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</b>
-              <span className="hint" style={{ padding: 0 }}>{sel && !assign[sel.ref]?.crew ? <>Picked <b style={{ color: C.ink }}>{sel.name}</b> — tap a crew to add it</> : "Drop a job on a crew (here, or its box below)"}</span>
+              <button className="chip st" onClick={() => setTrayOpen((o) => !o)} title="Fold the job list away for more room">{trayOpen ? "◂ Hide jobs" : "▸ Show jobs"}</button>
+              <b className="st" style={{ fontSize: 12 }}>{mode === "week" ? `Week of ${new Date(weekDays[0] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</b>
+              <span className="hint" style={{ padding: 0 }}>{sel && !assign[sel.ref]?.crew && !(mode === "week" && plannedOn[sel.ref]) ? <>Picked <b style={{ color: C.ink }}>{sel.name}</b> — tap a crew{mode === "week" ? "'s day" : ""} to add it</> : mode === "week" ? "Drag a job onto a crew's day — or tap the job, then the day. Drag a bar's striped edge to change its days." : "Drop a job on a crew (here, or its box below)"}</span>
               {sel && <button className="chip st" onClick={() => setSelected(null)}>Clear pick</button>}
             </div>
             {/* always-there drop chips, one per crew, with its load for the day */}
@@ -1009,7 +1015,7 @@ export default function Schedule({ me }) {
             )}
           </div>
           <div className="bench-scroll" style={{ display: "grid", gap: 10, alignContent: "start" }}>
-            {mapOpen && (
+            {mapOpen && mode !== "week" && (
               <div className="card" style={{ overflow: "hidden" }}>
                 <div style={{ height: 300 }}>
                   <ScheduleMap jobs={mapJobs} points={points} assign={assign}
@@ -1057,10 +1063,12 @@ export default function Schedule({ me }) {
               </div>
             ))}
             {mode === "week" ? (
-              <WeekGrid days={weekDays} boards={boards} week={week} jobBy={jobBy} entryHrs={entryHrs} crewColor={crewColor}
-                        selected={selected} onSelect={(r) => setSelected((s) => (s === r ? null : r))}
-                        onDropJob={(d, ref, crew) => addToDay(d, ref, crew, boards[d])} onMoveJob={moveTo} onRemove={removeFrom}
-                        onChangeDays={changeDays} onOpenDay={(d) => { setIso(d); setMode("day"); }} checksFor={checksFor} today={today} />
+              <WeekBoard days={weekDays} boards={boards} week={week} jobBy={jobBy} entryHrs={entryHrs} crewColor={crewColor} checksFor={checksFor} today={today}
+                         selected={selected} onSelect={setSelected}
+                         placing={sel && !assign[sel.ref]?.crew && !plannedOn[sel.ref] ? sel.ref : null}
+                         onPlace={(d, crew) => { const r = selected; setSelected(null); addToDay(d, r, crew, boards[d]); }}
+                         onDropJob={(d, ref, crew) => addToDay(d, ref, crew, boards[d])} onMoveJob={moveTo} onRemove={removeFrom}
+                         onSetLength={setLength} onOpenDay={(d) => { setIso(d); setMode("day"); }} />
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 8, alignItems: "start" }}>
                 {!board && <div className="hint">Loading crews…</div>}
@@ -1155,6 +1163,9 @@ export default function Schedule({ me }) {
       </div>
       <style>{`
         .sched-bench { display:grid; grid-template-columns: minmax(380px, 40%) minmax(0, 1fr); gap:10px; height: calc(100vh - 150px); min-height: 520px; }
+        .sched-bench.wk { grid-template-columns: minmax(360px, 30%) minmax(0, 1fr); }
+        .sched-bench.notray { grid-template-columns: minmax(0, 1fr); }
+        .sched-bench.notray > .bench-col:first-child { display:none; }
         .bench-col { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
         .bench-head { padding:8px 10px; border-bottom:1px solid ${C.edgeSoft}; flex:0 0 auto; }
         .bench-scroll { flex:1 1 auto; min-height:0; overflow:auto; padding:8px; }

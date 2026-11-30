@@ -251,6 +251,22 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
 - Schedule job list (Nov 25): EMERGENCY / PRIORITY always listed (top), even when scheduled in SingleOps / in Purgatory /
   "Hiding scheduled", until placed here; a job dropped on a crew leaves the list at once (`pending`). Tags (TagFilter):
   INCLUDE and EXCLUDE rows, each with ANY / ALL (`any`, `excAll`); tags filter, the sort only orders.
+- WEEK BOARD (owner, Nov 30; `src/dispatch/WeekBoard.jsx`) — Schedule → Crew now OPENS ON IT (`mts-sched-mode2`, default
+  "week"; "▸ Day view" for one day with map / route order / call list). Crews (staffed that week, yard order) down the side,
+  Mon–Fri (Sun–Sat with weekends on) across, like ServiceTitan's weekly dispatch board: a multi-day job is ONE bar across its
+  consecutive days (lanes packed per crew); drag its striped right edge = change its number of days (`setLength`, undoable;
+  ±1 day / changeDays go through it too); drag a bar = move the whole job (moveTo); drag from the job list, or tap a job then
+  tap a crew's day (`placing` / `onPlace`); per crew-day load bar (vs dayOsh of that day's people); red outline = checkJob
+  problems; day header (jobs, hours of capacity) opens that day; picked bar → sticky action strip (−1/+1 day, Open day,
+  SingleOps, Take off). "◂ Hide jobs" folds the job list away (`trayOpen`). No map in week mode. The old WeekGrid is unused.
+- JOB FILTER (owner, Nov 30: "make the tag and filtering EXCELLENT"; `src/dispatch/JobFilter.jsx`, replaces search + TagFilter
+  in the Schedule list; QuickPick still uses TagFilter): search = every word must match (name, job #, street, town, zone,
+  tags, rep, Purgatory reason); quick views (Urgent, Past promise, Waiting 90+ days, Small ≤ ½ day, Big 3+ days) + SAVED
+  VIEWS (per device, `mts-sched-views`, ☆ Save view); Filters panel with counts counted against the other filters, zero
+  options hidden: Promise, Waiting, Size (presets + min/max in OSH/SH), Town (`townOf`), Zone, Tags (include/exclude,
+  ANY/ALL); active filters as × chips + Clear all + "X of Y jobs"; filter kept per device (`mts-sched-filter`).
+  Schedule: `candidates` (placed/scheduled/Purgatory/season/fit rules) → `passFilter` → sort (oldest, past promise,
+  biggest, smallest, town, zone, nearest to a crew); Emergency/Priority always first. Job rows lead with the age ("329d").
 - SCHEDULE → CREW LAYOUT = WORKBENCH (owner, Nov 25; replaced crews-across-the-top, which pushed the job list off screen
   and made dragging impossible): `.sched-bench` fills the screen (height calc(100vh − 150px)); LEFT = jobs (search / tags /
   sort on top; check-back + urgent banners and the list scroll; footer = count, Scheduled / Purgatory check boxes

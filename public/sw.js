@@ -1,3 +1,4 @@
+// v141: Schedule: week board (crews × Mon–Fri, job bars span days, drag edge to change days, tap-to-place) + new job filter (counts, chips, quick and saved views).
 // v140: Equipment: "also counts as" (Bridgette = wood + chip truck) edited per unit and used by the Schedule checks; yard (Brighton/Rush) removed.
 // v139: Field menu: the Field/Dispatch/Soil row no longer hides for good after one failed check; says so when the sign-in has lapsed.
 // v138: Schedule: Undo (button + Ctrl+Z); ✕ on a later day of a multi-day job keeps the earlier days.
@@ -183,7 +184,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v140";
+const CACHE = "mts-field-v141";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {
