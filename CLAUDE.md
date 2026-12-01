@@ -286,8 +286,13 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   tap a crew's day (`placing` / `onPlace`); per crew-day load bar (vs dayOsh of that day's people); red outline = checkJob
   problems; day header (jobs, hours of capacity) opens that day; picked bar → sticky action strip (−1/+1 day, Open day,
   SingleOps, Take off). "◂ Hide jobs" folds the job list away (`trayOpen`). No map in week mode. The old WeekGrid is unused.
-- JOB FILTER (owner, Nov 30: "make the tag and filtering EXCELLENT"; `src/dispatch/JobFilter.jsx`, replaces search + TagFilter
-  in the Schedule list; QuickPick still uses TagFilter): search = every word must match (name, job #, street, town, zone,
+- JOB FILTER (owner, Nov 30: "make the tag and filtering EXCELLENT"; `src/dispatch/JobFilter.jsx`) — since v147 used by the
+  Schedule list, Find work, the BACKLOG tab (`mts-backlog-filter`, `statuses={STATUS_ORDER}` so Purgatory/scheduled/on hold can be
+  picked; replaced its search + status chips + FACETS) and QUICK PICK ("Tags & filters", `mts-qp-filter`; TagFilter.jsx is now
+  unused). Search also matches the job's notes. SAVED VIEWS ARE SHARED (v147, `sharedViews.js`): `mts-dispatch` `views/shared`
+  [{id, name, f, sort, by, at}] via `/api/dispatch/views` (strong read; replace/remove ask first, "for everyone"); views saved on a
+  device before are moved up once (`mts-sched-views` → server, `mts-sched-views-moved`). A view's sort is applied only where that
+  sort exists. Original notes: search = every word must match (name, job #, street, town, zone,
   tags, rep, Purgatory reason); quick views (Urgent, Past promise, Waiting 90+ days, Small ≤ ½ day, Big 3+ days) + SAVED
   VIEWS (per device, `mts-sched-views`, ☆ Save view); Filters panel with counts counted against the other filters, zero
   options hidden: Promise, Waiting, Size (presets + min/max in OSH/SH), Town (`townOf`), Zone, Tags (include/exclude,

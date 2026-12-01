@@ -271,6 +271,25 @@ export default async (req) => {
     await D().set("rules/tags", JSON.stringify(all));
     return json({ rules: all });
   }
+  // SAVED FILTER VIEWS, shared by everyone in Dispatch: [{ id, name, f, sort, by, at }] (max 60). Strong read.
+  if (route === "views" && method === "GET") {
+    const raw = await D().get("views/shared");
+    return json({ views: raw ? JSON.parse(raw) : [] });
+  }
+  if (route === "views" && method === "POST") {
+    const b = await body();
+    const raw = await D().get("views/shared");
+    let all = raw ? JSON.parse(raw) : [];
+    if (b?.remove) all = all.filter((v) => v.id !== String(b.remove));
+    else if (b?.save?.name && b.save.f && typeof b.save.f === "object") {
+      const name = String(b.save.name).trim().slice(0, 60);
+      const f = JSON.parse(JSON.stringify(b.save.f));
+      if (JSON.stringify(f).length > 8000) return json({ error: "too_big" }, 400);
+      all = [...all.filter((v) => v.name !== name), { id: Math.random().toString(36).slice(2, 10), name, f, sort: String(b.save.sort || "").slice(0, 40), by: me.name || me.email, at: Date.now() }].slice(-60);
+    } else return json({ error: "bad_data" }, 400);
+    await D().set("views/shared", JSON.stringify(all));
+    return json({ views: all });
+  }
   // HEALTH TREND (phase 3): one row of numbers per upload day { date: { open, late, lateHrs, … } }, kept 2 years.
   if (route === "trend" && method === "GET") {
     const raw = await D().get("backlog/trend");

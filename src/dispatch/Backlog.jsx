@@ -6,9 +6,10 @@ import { C } from "./theme";
 import { importBacklogFiles } from "./parseWorkbook";
 import { openJobCard } from "./jobNotes";
 import TagPill from "./TagPill.jsx";
-import { STATUS, STATUS_ORDER, FACETS, tagColor, tagShort, money, monthName, singleOpsJobUrl, jobColor, gradientColor, ageLegend, PAUSED_COLOR, SEASON_COLOR } from "./backlogModel";
+import { STATUS, STATUS_ORDER, tagColor, tagShort, money, monthName, singleOpsJobUrl, jobColor, gradientColor, ageLegend, PAUSED_COLOR, SEASON_COLOR } from "./backlogModel";
 import { equipmentOrder } from "./crewCheck";
 import BacklogMap, { useJobPoints } from "./BacklogMap.jsx";
+import JobFilter, { emptyFilter, passFilter, cleanFilter } from "./JobFilter.jsx";
 import JobHours from "./JobHours.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -269,10 +270,9 @@ export default function Backlog() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
-  const [q, setQ] = useState("");
-  const [status, setStatus] = useState(new Set());
-  const [facet, setFacet] = useState({});
-  const [openFacet, setOpenFacet] = useState("");
+  // the same filter as the Schedule (owner's list, Dec 1): tags first, quick + shared saved views; kept per device
+  const [filt, setFiltS] = useState(() => { try { return cleanFilter(JSON.parse(localStorage.getItem("mts-backlog-filter") || "{}")); } catch { return emptyFilter(); } });
+  const setFilt = (f) => { setFiltS(f); try { localStorage.setItem("mts-backlog-filter", JSON.stringify(f)); } catch {} };
   const [groupBy, setGroupBy] = useState(() => { try { return localStorage.getItem("mts-backlog-group") || "priority"; } catch { return "priority"; } });
   const [colorBy, setColorBy] = useState("age");
   const [closed, setClosed] = useState(() => new Set(["sched", "hold", "season"]));
@@ -306,14 +306,7 @@ export default function Backlog() {
     return Object.fromEntries(zs.map((z, i) => [z, ZONE_PALETTE[i % ZONE_PALETTE.length]]));
   }, [jobs]);
 
-  const passFacets = (j, skip) => Object.entries(facet).every(([k, set]) => {
-    if (k === skip || !set.size) return true;
-    const v = FACETS[k].of(j);
-    return Array.isArray(v) ? v.some((x) => set.has(x)) : set.has(v);
-  });
-  const passText = (j) => { const s = q.trim().toLowerCase(); return !s || `${j.name} ${j.ref} ${j.addr} ${j.note} ${j.tags.join(" ")} ${j.rep}`.toLowerCase().includes(s); };
-  const shown = useMemo(() => jobs.filter((j) => passText(j) && passFacets(j) && (!status.size || status.has(j.status))).sort(oldestFirst),
-    [jobs, q, facet, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => jobs.filter((j) => passFilter(j, filt)).sort(oldestFirst), [jobs, filt]);
 
   const groups = useMemo(() => {
     if (groupBy === "equipment") {
@@ -339,17 +332,6 @@ export default function Backlog() {
     setTimeout(() => cardRefs.current[ref]?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 80);
   };
   const toggleSet = (set, v) => { const n = new Set(set); n.has(v) ? n.delete(v) : n.add(v); return n; };
-  const facetCounts = (k) => {
-    const counts = new Map();
-    jobs.forEach((j) => {
-      if (!passText(j) || !passFacets(j, k) || (status.size && !status.has(j.status))) return;
-      const v = FACETS[k].of(j);
-      (Array.isArray(v) ? v : [v]).forEach((x) => counts.set(x, (counts.get(x) || 0) + 1));
-    });
-    const vals = [...counts.entries()];
-    return k === "zone" ? vals.sort((a, b) => (parseFloat(a[0]) || 999) - (parseFloat(b[0]) || 999)) : vals.sort((a, b) => b[1] - a[1]);
-  };
-
   if (data === undefined) return <div className="wrap hint">Loading the backlog…</div>;
 
   const uploader = (
@@ -371,7 +353,6 @@ export default function Backlog() {
 
   const sel = selected && jobs.find((j) => j.ref === selected);
   const legend = ageLegend(jobs);
-  const filtersOn = q || status.size || Object.values(facet).some((s) => s.size);
 
   const callHits = (() => {
     const t = callQ.trim().toLowerCase(); if (t.length < 2) return [];
@@ -452,31 +433,8 @@ export default function Backlog() {
             <span className="lbl st">Group</span>
             {Object.entries(GROUPS).map(([k, g]) => <button key={k} className="chip st" data-on={groupBy === k ? 1 : 0} onClick={() => setGroupBy(k)}>{g.label}</button>)}
             <span className="hint">{GROUPS[groupBy].note}</span>
-            <span className="spacer" />
-            <input className="inp" style={{ width: 260 }} placeholder="Search name, job #, street, note, tag…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
-            {STATUS_ORDER.map((k) => {
-              const n = jobs.filter((j) => j.status === k).length;
-              return <button key={k} className="chip st" data-on={status.has(k) ? 1 : 0} onClick={() => setStatus((s) => toggleSet(s, k))}
-                             style={{ borderColor: status.has(k) ? STATUS[k].color : undefined }}><i style={{ display: "inline-block", width: 8, height: 8, borderRadius: 4, background: STATUS[k].color, marginRight: 5 }} />{STATUS[k].label}<b>{n}</b></button>;
-            })}
-            <span className="vr" style={{ width: 1, height: 18, background: C.edge, margin: "0 4px" }} />
-            {Object.entries(FACETS).map(([k, fc]) => (
-              <button key={k} className="chip st" data-on={openFacet === k || facet[k]?.size ? 1 : 0} onClick={() => setOpenFacet((o) => (o === k ? "" : k))}>
-                {fc.label}{facet[k]?.size ? ` (${facet[k].size})` : ""} {openFacet === k ? "▴" : "▾"}
-              </button>
-            ))}
-            {filtersOn && <button className="btn st" onClick={() => { setQ(""); setStatus(new Set()); setFacet({}); }}>Clear</button>}
-          </div>
-          {openFacet && (
-            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-              {facetCounts(openFacet).map(([v, c]) => (
-                <button key={v} className="chip st" data-on={facet[openFacet]?.has(v) ? 1 : 0}
-                        onClick={() => setFacet((fc) => ({ ...fc, [openFacet]: toggleSet(fc[openFacet] || new Set(), v) }))}>{v}<b>{c}</b></button>
-              ))}
-            </div>
-          )}
+          <JobFilter jobs={jobs} value={filt} onChange={setFilt} shown={shown.length} statuses={STATUS_ORDER} />
         </div>
       </div>
 

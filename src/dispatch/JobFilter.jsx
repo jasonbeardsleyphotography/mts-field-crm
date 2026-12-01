@@ -3,6 +3,7 @@ import TagPill from "./TagPill.jsx";
 import { STATUS, normTag } from "./backlogModel";
 import { fmtH, inUnit, toOsh, useHoursUnit } from "./hours";
 import { C } from "./theme";
+import { useSharedViews, saveView as saveShared, dropView as dropShared } from "./sharedViews";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    JOB FILTER (owner, Nov 30: "make the tag and filtering EXCELLENT … super easy
@@ -10,7 +11,7 @@ import { C } from "./theme";
    • SEARCH matches every word typed, anywhere (name, job #, street, town,
      zone, tag, rep, Purgatory reason): "pitts lift" = Pittsford jobs with LIFT.
    • QUICK VIEWS: one tap — Urgent, Past promise, Waiting 90+ days, Small, Big —
-     plus SAVED VIEWS you name yourself (this device).
+     plus SAVED VIEWS you name yourself (shared by everyone in Dispatch since Dec 1).
    • FILTERS panel: every choice shows how many jobs it would leave (counted
      against all the OTHER filters), choices that would leave none are hidden;
      Promise · Waiting · Size · Town · Zone · Tags (include / exclude, ANY/ALL).
@@ -57,7 +58,7 @@ export const QUICK = [
 ];
 
 function hay(j) {
-  return `${j.name} ${j.ref} ${j.addr || ""} ${j.town || ""} z${j.zone || ""} zone ${j.zone || ""} ${(j.tags || []).join(" ")} ${j.rep || ""} ${j.paused?.reason || ""}`.toLowerCase();
+  return `${j.name} ${j.ref} ${j.addr || ""} ${j.town || ""} z${j.zone || ""} zone ${j.zone || ""} ${(j.tags || []).join(" ")} ${j.rep || ""} ${j.paused?.reason || ""} ${j.note || ""}`.toLowerCase();
 }
 /** Does a job pass the filter? `skip` leaves one group out (for counting that group's choices). */
 export function passFilter(j, f, skip) {
@@ -104,8 +105,6 @@ function counts(jobs, f) {
   return { tags, status, age, hrs, towns, zones };
 }
 
-const VIEWS_KEY = "mts-sched-views";
-const loadViews = () => { try { return JSON.parse(localStorage.getItem(VIEWS_KEY) || "[]"); } catch { return []; } };
 
 function Opt({ on, label, n, onClick, color }) {
   return (
@@ -138,10 +137,11 @@ const mode = (on, set, a, b) => (
  * The filter bar for a list of jobs.
  * jobs = the candidates (before this filter); value/onChange = the filter; shown = how many pass.
  */
-export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sortOptions, shown }) {
+export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sortOptions, shown, statuses = STATUS_KEYS }) {
   const unit = useHoursUnit();
   const [open, setOpen] = useState(false);
-  const [views, setViews] = useState(loadViews);
+  const views = useSharedViews();
+  const [viewErr, setViewErr] = useState("");
   const set = (patch) => onChange({ ...f, ...patch });
   const c = useMemo(() => counts(jobs, f), [jobs, f]);
   const toggle = (k, v) => set({ [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
@@ -157,10 +157,13 @@ export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sort
   const saveView = () => {
     const name = window.prompt("Name this view (e.g. “Pittsford lift jobs”):");
     if (!name || !name.trim()) return;
-    const next = [...views.filter((v) => v.name !== name.trim()), { name: name.trim(), f, sort }].slice(-12);
-    setViews(next); try { localStorage.setItem(VIEWS_KEY, JSON.stringify(next)); } catch {}
+    if (views.some((v) => v.name === name.trim()) && !window.confirm(`Replace the saved view “${name.trim()}” for everyone?`)) return;
+    saveShared(name.trim(), f, sort).then(() => setViewErr("")).catch((e) => setViewErr(`Couldn't save the view (${e.message}).`));
   };
-  const dropView = (name) => { const next = views.filter((v) => v.name !== name); setViews(next); try { localStorage.setItem(VIEWS_KEY, JSON.stringify(next)); } catch {} };
+  const dropView = (v) => {
+    if (!window.confirm(`Remove the saved view “${v.name}” for everyone?`)) return;
+    dropShared(v.id).then(() => setViewErr("")).catch((e) => setViewErr(`Couldn't remove it (${e.message}).`));
+  };
   const sizeOn = (s) => (s.min ?? null) === f.hrsMin && (s.max ?? null) === f.hrsMax;
 
   // the applied filters as removable chips
@@ -187,18 +190,21 @@ export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sort
           <input className="inp" placeholder="Search — name, job #, street, town, zone, tag…" value={f.q} onChange={(e) => set({ q: e.target.value })} style={{ paddingRight: 26 }} />
           {f.q && <button onClick={() => set({ q: "" })} aria-label="Clear search" style={{ position: "absolute", right: 6, top: 6, color: C.inkDim }}>✕</button>}
         </div>
-        <select className="inp" value={sort} onChange={(e) => onSort(e.target.value)} style={{ width: 150 }}>
-          {sortOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        {sortOptions && (
+          <select className="inp" value={sort} onChange={(e) => onSort(e.target.value)} style={{ width: 150 }}>
+            {sortOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        )}
       </div>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
         {QUICK.map((qv) => <Opt key={qv.k} on={quickOn(qv)} label={qv.label} onClick={() => applyQuick(qv)} />)}
         {views.map((v) => (
-          <span key={v.name} style={{ display: "inline-flex" }}>
-            <Opt on={false} label={`★ ${v.name}`} onClick={() => { onChange(cleanFilter(v.f)); if (v.sort) onSort(v.sort); }} />
-            <button onClick={() => dropView(v.name)} title="Remove this saved view" style={{ fontSize: 11, color: C.inkFaint, padding: "0 4px" }}>✕</button>
+          <span key={v.id || v.name} style={{ display: "inline-flex" }} title={v.by ? `Saved by ${v.by}` : undefined}>
+            <Opt on={false} label={`★ ${v.name}`} onClick={() => { onChange(cleanFilter(v.f)); if (v.sort && onSort && sortOptions?.some(([k]) => k === v.sort)) onSort(v.sort); }} />
+            <button onClick={() => dropView(v)} title="Remove this saved view (for everyone)" style={{ fontSize: 11, color: C.inkFaint, padding: "0 4px" }}>✕</button>
           </span>
         ))}
+        {viewErr && <span className="err" style={{ padding: "2px 6px" }}>{viewErr}</span>}
         {nActive > 0 && <button className="chip st" onClick={saveView} style={{ padding: "5px 9px", fontSize: 11.5, color: "#9cc4e4" }}>☆ Save view</button>}
       </div>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
@@ -218,7 +224,7 @@ export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sort
       {open && (
         <div className="card" style={{ padding: 10, display: "grid", gap: 10, maxHeight: "34vh", overflow: "auto", background: "#182025" }}>
           <Section title="Promise" onReset={f.status.length ? () => set({ status: [] }) : null}>
-            {STATUS_KEYS.filter((s) => c.status[s] || f.status.includes(s)).map((s) => (
+            {statuses.filter((s) => c.status[s] || f.status.includes(s)).map((s) => (
               <Opt key={s} on={f.status.includes(s)} label={STATUS[s].label} n={c.status[s] || 0} color={STATUS[s].color} onClick={() => toggle("status", s)} />
             ))}
           </Section>
