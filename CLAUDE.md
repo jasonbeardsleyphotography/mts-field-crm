@@ -89,6 +89,11 @@ PHOTO_MAX_DIM, `encodeFrame` (exported from CameraView) → `onSnapshot` → Ons
 `photoChainRef` + `storeCameraPhoto(…, "scope")` as camera photos (GPS stamp + site-map pin in one queued write; Drive push once
 the recorder closes). Video is capped at 720p, so snapshots are 720p. Badge = snapshots this session; "Photo saved to Scope" note.
 
+## "Add to Build List" (owner, Dec 1 — NOT BUILT YET, waiting on the owner)
+Proposal hand-off for his own Claude-in-the-browser skill (it builds SingleOps proposals from a job card; no AI may log into
+SingleOps unattended). Plan + what the card holds + gaps: `docs/build-list-prep.md`. The owner is refining the skill first;
+build the button, the card fields and the Build List page only once he shares the final SKILL.md.
+
 ## Phone vs computer
 `src/device.js` `isPhoneLike()` = primary pointer is coarse. Phone-only steps (RealWork hand-off after Done, its
 clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even one with a touchscreen.
