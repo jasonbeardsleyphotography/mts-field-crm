@@ -43,6 +43,39 @@ const NEEDS = [
   { tags: ["03 CRANE"], label: "Crane", what: "not in the fleet — book one", ok: () => false, note: "not in the fleet — book one" },
   { tags: ["07 STUMPS", "07 STUMP CLEANUP"], label: "Stump grinder", what: "the Rayco grinder — a later stage, not needed on the tree crew", ok: (a) => a.shape === "GRINDER", later: true },
 ];
+/* EDITABLE RULES (owner, Dec 1 — phase 3): the owner can change what any tag needs, per tag, on the
+   "Tag → equipment" sheet. Stored on the server (mts-dispatch rules/tags, loaded by tagRules.js):
+     { "<TAG>": { mode: "none" } }                      → no machine needed (any crew)
+     { "<TAG>": { mode: "units", units: [ids], names: [..], label } } → any one of these units
+   A tag with no entry follows the built-in rule above. Every check reads the EFFECTIVE list. */
+let RULES = {};
+let EFF = null;
+export function setTagRules(r) { RULES = r && typeof r === "object" ? r : {}; EFF = null; }
+export const tagRulesNow = () => RULES;
+const shortTag = (t) => t.replace(/^\d\d\s+/, "");
+const isAerialTag = (t) => /^02 /.test(t) && t !== "02 REQUIRED" && t !== "02 LIFT TALL!";
+function needs() {
+  if (EFF) return EFF;
+  const out = [];
+  NEEDS.forEach((n) => {
+    const keep = n.tags.filter((t) => !RULES[t]);
+    if (keep.length) out.push(keep.length === n.tags.length ? n : { ...n, tags: keep });
+  });
+  Object.entries(RULES).forEach(([t, r]) => {
+    if (r?.mode !== "units") return;
+    const base = NEEDS.find((n) => n.tags.includes(t));
+    const ids = new Set(r.units || []);
+    out.push({ tags: [t], label: r.label || base?.label || shortTag(t), custom: true, units: [...ids],
+      what: (r.names || []).length ? `any of: ${r.names.join(", ")}` : "no unit picked yet — no crew fits",
+      aerial: base ? !!base.aerial : isAerialTag(t), later: !!base?.later, ok: (a) => ids.has(a.id) });
+  });
+  return (EFF = out);
+}
+/** Aerial tags any crew can do: climbing / climbable / ground + any tag the owner set to "no machine". */
+const freeAerial = () => [
+  ...Object.keys(CREW_AERIAL).filter((t) => RULES[t]?.mode !== "units"),
+  ...Object.entries(RULES).filter(([t, r]) => r?.mode === "none" && (isAerialTag(t) || NEEDS.some((n) => n.aerial && n.tags.includes(t)))).map(([t]) => t),
+];
 /** Aerial options that need no machine (every foreman can climb / work from the ground). */
 const CREW_AERIAL = { "02 CLIMBING": "climbing", "02 CLIMBABLE": "climbable — a lift or bucket job a climber CAN do", "02 GROUND": "ground work" };
 /** Tags with no machine of their own (shown on the "Tag → equipment" list). */
@@ -52,6 +85,15 @@ export const UNMAPPED_TAGS = {
 };
 /** For the "Tag → equipment" list. */
 export const TAG_RULES = NEEDS.map((n) => ({ tags: n.tags, label: n.label, what: n.what + (n.aerial ? " (or another aerial option tagged, unless REQUIRED)" : ""), later: !!n.later }));
+/** The built-in rule for one tag (null = none), for the rules sheet. */
+export function builtInRule(tag) {
+  const n = NEEDS.find((x) => x.tags.includes(tag));
+  if (n) return { label: n.label, what: n.what, aerial: !!n.aerial, later: !!n.later };
+  if (CREW_AERIAL[tag]) return { label: "No machine", what: `${CREW_AERIAL[tag]} — any crew`, aerial: true, none: true };
+  return null;
+}
+/** Every tag that has a rule (built in or the owner's). */
+export const ruledTags = () => [...new Set([...NEEDS.flatMap((n) => n.tags), ...Object.keys(CREW_AERIAL), ...Object.keys(RULES)])];
 
 /** Things to confirm with the client when the office calls to schedule (owner, Nov 25: only these). */
 const CALLS = {
@@ -85,20 +127,21 @@ export function checkJob(tags, crew, assets, peopleOn) {
   const missing = [];
   const usable = (n) => units.filter(n.ok).some((u) => !isDown(u));
   const why = (n) => { const have = units.filter(n.ok); return !have.length ? (n.note || "not on this crew") : `${have[0].name} is broken`; };
-  const tagged = NEEDS.filter((n) => !n.later && n.tags.some((t) => T.includes(t)));
+  const NE = needs();
+  const tagged = NE.filter((n) => !n.later && n.tags.some((t) => T.includes(t)));
   // LIFT + LIFT TALL! together = the tall lift is best, but a regular lift CAN do it (owner, Nov 24):
   // the tall lift becomes one more aerial option, and its absence only a soft note.
   const tallToo = T.includes("02 LIFT TALL!") && (T.includes("02 LIFT REGULAR") || T.includes("02 LIFT"));
   const isAerial = (n) => n.aerial || (tallToo && n.tags.includes("02 LIFT TALL!"));
   const prefer = [];
-  if (tallToo) { const tall = NEEDS.find((n) => n.tags.includes("02 LIFT TALL!")); if (!usable(tall)) prefer.push("best with the tall lift (CMC 100HD) — an 83 ft lift can do it"); }
+  if (tallToo) { const tall = NE.find((n) => n.tags.includes("02 LIFT TALL!")); if (tall && !usable(tall)) prefer.push("best with the tall lift (CMC 100HD) — an 83 ft lift can do it"); }
   // machines that are always needed when tagged
   tagged.filter((n) => !isAerial(n)).forEach((n) => { if (!usable(n)) missing.push({ label: n.label, why: why(n) }); });
   // aerial: any one option will do, unless 02 REQUIRED (then every machine tagged)
   const aer = tagged.filter(isAerial);
   if (aer.length) {
     if (T.includes("02 REQUIRED")) aer.forEach((n) => { if (!usable(n)) missing.push({ label: n.label, why: why(n) + " · REQUIRED" }); });
-    else if (!Object.keys(CREW_AERIAL).some((t) => T.includes(t)) && !aer.some(usable))
+    else if (!freeAerial().some((t) => T.includes(t)) && !aer.some(usable))
       missing.push({ label: aer.map((n) => n.label).join(" or "), why: aer.length > 1 ? "none on this crew" : why(aer[0]) });
   }
   const size = T.map((t) => (t.match(/^#(\d) PERSON$/) || [])[1]).filter(Boolean).map(Number);
@@ -119,9 +162,10 @@ export function problemLines(name, r) {
 
 /** The special equipment a job's tags call for (labels), in a fixed order. */
 export const EQUIPMENT_ORDER = NEEDS.map((n) => n.label);
+export const equipmentOrder = () => [...new Set(needs().map((n) => n.label))];
 export function equipmentNeeds(tags) {
   const T = (tags || []).map(norm);
-  return NEEDS.filter((n) => n.tags.some((t) => T.includes(t))).map((n) => n.label);
+  return needs().filter((n) => n.tags.some((t) => T.includes(t))).map((n) => n.label);
 }
 
 /** Can this crew do this job today (equipment that works + enough people)? */
@@ -134,8 +178,8 @@ export function fitsCrew(tags, crew, assets, peopleOn) {
 export function crewTags(crew, assets, peopleOn) {
   const units = (crew?.iron || []).map((id) => assets?.[id]).filter((a) => a && !a.del && !isDown(a));
   const out = [];
-  NEEDS.forEach((n) => { if (!n.later && units.some(n.ok)) n.tags.forEach((t) => out.push(t)); });
-  Object.keys(CREW_AERIAL).forEach((t) => out.push(t));
+  needs().forEach((n) => { if (!n.later && units.some(n.ok)) n.tags.forEach((t) => out.push(t)); });
+  freeAerial().forEach((t) => out.push(t));
   for (let k = 2; k <= Math.min(4, peopleOn || 0); k++) out.push(`#${k} PERSON`);
   return [...new Set(out)].sort((a, b) => a.localeCompare(b));
 }

@@ -7,6 +7,7 @@ import { fmtH, dayOsh, useHoursUnit } from "./hours";
 import JobFilter, { passFilter } from "./JobFilter.jsx";
 import { dateIssues, noteBadges, openJobCard } from "./jobNotes";
 import { checkJob, crewTags } from "./crewCheck";
+import { useTagRules } from "./tagRules";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    FIND WORK (owner, Dec 1 — phase 2 of the rebuild): pick a crew and a day, and
@@ -126,6 +127,7 @@ function Row({ j, u, fit, extra, crewName, onAdd, picked, onPick, note }) {
 export default function FindWork({ iso, weekDays, setIso, today, board, boards, week, assign, byCrew, candidates, filt, setFilt, jobBy, points, jnotes,
                                    entryHrs, crewColor, peopleOn, checks, addToDay, removeFrom, shop, MapView, JobChecks }) {
   useHoursUnit();
+  const { version: rulesV } = useTagRules();
   const crews = board?.crews || [];
   const [crewId, setCrewIdS] = useState(() => { try { return localStorage.getItem("mts-find-crew") || ""; } catch { return ""; } });
   const setCrewId = (id) => { setCrewIdS(id); try { localStorage.setItem("mts-find-crew", id); } catch {} };
@@ -172,7 +174,7 @@ export default function FindWork({ iso, weekDays, setIso, today, board, boards, 
     else fits.sort(byUrg);
     Object.values(near).forEach((g) => g.items.sort(byUrg));
     return { fits, near, blocked };
-  }, [candidates, filt, crew, board, on, jnotes, iso, points, stops.length, planned.length, fillMode, rank, left, shop]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [candidates, filt, crew, board, on, jnotes, iso, points, stops.length, planned.length, fillMode, rank, left, shop, rulesV]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nearGroups = Object.values(near).sort((a, b) => b.items.length - a.items.length);
   const extraFor = (it) => {

@@ -215,11 +215,11 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
 - TITLE BARS (owner picked look B, Nov 25): compact Dispatch bar (`.hd.compact`, no subtitle/stripes) + slim second bars
   (`.hd.slim`: the Shop Board's tabs/Live/Day sheet; Schedule's CREW · BACKLOG · PERFORMANCE). Phones (≤640 px): every bar is
   one line that slides sideways.
-- TABS (owner, Dec 1 — the rebuild plan): Shop Board · Schedule · Backlog · Performance · Stumps · Quick pick · Comms. (The
+- TABS (owner, Dec 1 — the rebuild plan): Shop Board · Schedule · Backlog · Performance · Health · Stumps · Quick pick · Comms. (The
   Schedule's CREW / BACKLOG / PERFORMANCE sub-tabs are gone; ScheduleArea removed.) PLAN AGREED Dec 1: SingleOps stays the
   calendar (no API; owner uploads exports); the app = people/equipment/crews (Shop Board) + finding the right jobs for each
   crew (tags first) + planning ahead on the week board, which the owner then types into SingleOps; uploads drop done jobs.
-  Phase 1 (done): job card, client search, notes. Phase 2 (done, v145): "Find work" (see FIND WORK). Phase 3: editable Tag → equipment rules, Health (late counts/trend).
+  Phase 1 (done): job card, client search, notes. Phase 2 (done, v145): "Find work" (see FIND WORK). Phase 3 (done, v146): editable TAG RULES, HEALTH tab, import CHANGES.
 - FIND WORK (owner, Dec 1 — phase 2; `src/dispatch/FindWork.jsx`): Schedule's third mode [🔎 Find work | Week | Day], now the
   DEFAULT (`mts-sched-mode2` = "find"). Pick a crew (staffed crews of the day, `mts-find-crew`) and a day (the crew's own Mon–Fri
   strip with its load). Left = every Schedule candidate that passes the SAME JobFilter (tags first) and `checkJob` for that crew
@@ -231,6 +231,20 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   load, crewTags, the day's jobs with ✕), "Almost fits — one thing missing" chips grouped by the missing machine / crew size /
   date limit (`holdUp`; 2+ problems are only counted), map (stops + top 40), "⧉ Copy <crew> for SingleOps" / "Copy the whole
   day" (`singleOpsText`: day, crew (foreman) — people, "n. #ref Name · address · hours (day k of n)").
+- TAG RULES, EDITABLE (phase 3, v146): Schedule → "Tag → equipment" opens `TagRulesSheet.jsx`: every ruled tag (built-in NEEDS +
+  CREW_AERIAL + the owner's) with its backlog count and "Change…": Built-in rule / No machine needed (any crew; an 02 aerial tag
+  then counts as a way up like CLIMBING) / Any one of these units (picked from the fleet, own name). Equipment tags (02/03) on
+  jobs with no rule are listed to add one. Stored `mts-dispatch` `rules/tags` { TAG: {mode:"none"} | {mode:"units", units, names,
+  label, at, by} } via `/api/dispatch/tagrules` (one tag per POST, strong read). Client: `tagRules.js` (loadTagRules on sign-in in
+  DispatchApp, `useTagRules()` version → memo deps in useBacklog, Schedule checks/candidates, FindWork) → `setTagRules` in
+  crewCheck, whose checkJob / crewTags / equipmentNeeds / equipmentOrder() read the EFFECTIVE list (`needs()`, `freeAerial()`).
+- HEALTH tab (phase 3, v146; `Health.jsx`): stat cards (open, past promise + % of promised, due ≤2 wk, urgent, Purgatory, season,
+  median/oldest wait); TREND table = one row per upload day from `mts-dispatch` `backlog/trend` (`/api/dispatch/trend`; the page
+  saves the row for data.asOf once per upload, worked out AS OF the upload day with `enrich(…, asOf)`; kept 730 days); "Where the
+  late jobs are stuck" grouped by need / crew size / zone / town / rep (tap → jobs → job card, each saying which crews fit); "Late
+  jobs no crew can do" vs the Shop Board crews for the next work day (grouped by what's missing); waiting-time buckets; "Since
+  the last upload" = `data.changes` from the import (added / gone (+completed) / tag +/− / hours ±0.5) — the upload summary
+  mentions it.
 - PERFORMANCE (`Performance.jsx`): promise (Backlog weeks) vs start, in Mon–Fri work weeks from Converted to Active; on time =
   started within promise → promise + 2; 99, seasonal (08 tags) and NO Backlog entry (blank, 0 or under 1) left out; stump visits optional. Data = `backlog.history`
   { ref: { name, town, activeAt, start, done, promised, rep, hrs, stumps, seasonal } } built by `visitHistory` from EVERY row

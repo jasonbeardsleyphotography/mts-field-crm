@@ -15,7 +15,9 @@ import { useJobPoints, loadMaps } from "./BacklogMap.jsx";
 import { shopGet, shopDays, shopPatch, shopSchedRange, stampNow, shopSettings, saveYard } from "./shop/shopApi";
 import { freshCore, mergeCore, live, isoOf, addDays, weekStartOf, assetsOn } from "./shop/ShopBoard.jsx";
 import { sharedDay, setSharedDay } from "./sharedDay";
-import { checkJob, crewTags, TAG_RULES, UNMAPPED_TAGS } from "./crewCheck";
+import { checkJob, crewTags } from "./crewCheck";
+import TagRulesSheet from "./TagRulesSheet.jsx";
+import { useTagRules } from "./tagRules";
 import { useShop, starIcon, SHOP_ADDR } from "./shopLocation";
 import { weekendsOn, useWeekends } from "./weekends";
 import { SO_BY } from "./soConst";
@@ -276,27 +278,6 @@ function CallList({ assign, checks, jobBy, crews, crewColor, board, byCrew, entr
 }
 
 /* Which tags need which machine — the rules the "fits this crew" check uses. */
-function TagRules({ onClose }) {
-  return (
-    <div className="card" style={{ padding: 12, marginBottom: 10, display: "grid", gap: 6, maxWidth: 760 }}>
-      <div className="st" style={{ fontSize: 13 }}>Tag → equipment (what “fits this crew” checks)</div>
-      <div className="hint" style={{ padding: 0 }}>A job fits a crew when the crew has the machines its tags call for (not broken that day), and enough people for its #-PERSON tag. Aerial tags (BUCKET, LIFT, CLIMBING, CLIMBABLE, GROUND) are alternatives — any one will do — unless the job is also tagged REQUIRED. Tell me anything that's wrong and I'll change it.</div>
-      {TAG_RULES.map((r) => (
-        <div key={r.label} style={{ display: "flex", gap: 8, fontSize: 12.5, flexWrap: "wrap" }}>
-          <span className="mono" style={{ width: 230, color: "#c8ced2" }}>{r.tags.join(", ")}</span>
-          <span>→ <b>{r.label}</b>: {r.what}{r.later ? "" : ""}</span>
-        </div>
-      ))}
-      <div style={{ display: "flex", gap: 8, fontSize: 12.5 }}><span className="mono" style={{ width: 230, color: "#c8ced2" }}>#2 / #3 / #4 PERSON</span><span>→ that many people working on the crew that day</span></div>
-      <div className="hint" style={{ padding: 0, marginTop: 4 }}>No machine needed / special:</div>
-      {Object.entries(UNMAPPED_TAGS).map(([t, w]) => (
-        <div key={t} style={{ display: "flex", gap: 8, fontSize: 12.5 }}><span className="mono" style={{ width: 230, color: "#c8ced2" }}>{t}</span><span className="hint" style={{ padding: 0 }}>{w}</span></div>
-      ))}
-      <div><button className="btn st" onClick={onClose}>Close</button></div>
-    </div>
-  );
-}
-
 /** Next weekday (Mon–Fri) after an ISO date. */
 /* WEEKENDS (owner, Nov 24): off by default for all scheduling; the "Weekends" switch on
    the Schedule turns them on (per device). Off = Sat/Sun dimmed, the week view is Mon–Fri
@@ -527,6 +508,7 @@ export default function Schedule({ me }) {
   const undoGroup = useRef(null);
   const [fitCrew, setFitCrew] = useState(null);      // crew id: list only jobs that crew can do
   const [rulesOpen, setRulesOpen] = useState(false);
+  const { version: rulesV } = useTagRules();          // re-check jobs vs crews when the rules change
   const [pausing, setPausing] = useState(false);
   const [board, setBoard] = useState(null);          // { core, crews, from }
   const [weekends, setWeekends] = useWeekends();
@@ -600,7 +582,7 @@ export default function Schedule({ me }) {
       list.forEach((x) => { out[x.ref] = withDates(checkJob(jobBy[x.ref]?.tags || x.tags, c, board.core.assets, on), jnotes[x.ref], iso); });
     });
     return out;
-  }, [board, assign, jobBy, jnotes, iso]);
+  }, [board, assign, jobBy, jnotes, iso, rulesV]); // eslint-disable-line react-hooks/exhaustive-deps
   // Older entries saved before tags were stored: add them once, so the Shop Board can check them too.
   useEffect(() => {
     if (!board || !jobs.length) return;
@@ -627,7 +609,7 @@ export default function Schedule({ me }) {
     const b = boards[d]; if (!b) return null;
     const on = (c.people || []).filter((id) => b.core.people[id] && !b.core.people[id].del && !b.off.has(id)).length;
     return withDates(checkJob(jobBy[x.ref]?.tags || x.tags, c, b.core.assets, on), jnotes[x.ref], d);
-  }, [boards, jobBy, jnotes]);
+  }, [boards, jobBy, jnotes, rulesV]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isoRef = useRef(iso); isoRef.current = iso;
   const assignRef = useRef(assign); assignRef.current = assign;
@@ -841,7 +823,7 @@ export default function Schedule({ me }) {
       })
       .filter((j) => { const ks = seasonKeysOf(j.tags); return !ks.length || ks.some((k) => seasonsOn[k] !== false); })
       .filter((j) => !fitC || checkJob(j.tags, fitC, board.core.assets, on).problems === 0);
-  }, [jobs, assign, pending, showSched, showPurg, plannedOn, fitC, peopleOn, board, seasonsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobs, assign, pending, showSched, showPurg, plannedOn, fitC, peopleOn, board, seasonsOn, rulesV]); // eslint-disable-line react-hooks/exhaustive-deps
   // … then the filter chooses which of them show, and the sort orders them (Emergency, then Priority, always first)
   const list = useMemo(() => candidates.filter((j) => passFilter(j, filt))
     .sort((a, b) => urgency(a) - urgency(b) || (nearCrew ? (distTo[a.ref] ?? 1e9) - (distTo[b.ref] ?? 1e9)
@@ -911,7 +893,7 @@ export default function Schedule({ me }) {
       {err && <div className="err" style={{ marginBottom: 8 }}>{err}</div>}
       <SoLeftovers me={me} onDone={() => location.reload()} />
       {purgJob && <PurgatoryModal j={jobBy[purgJob.ref] || purgJob} onPause={pause} onResume={resume} onClose={() => setPurgJob(null)} />}
-      {rulesOpen && <TagRules onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && <TagRulesSheet assets={board?.core.assets || Object.values(boards)[0]?.core.assets} jobs={jobs} onClose={() => setRulesOpen(false)} />}
 
       {/* ═══ WORKBENCH (owner, Nov 25): the jobs on the left and the crews on the right, side by side,
           each scrolling on its own inside the screen — the page itself doesn't grow, so the list and every

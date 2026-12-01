@@ -10,9 +10,11 @@ import QuickPick from "./QuickPick.jsx";
 import Comms from "./Comms.jsx";
 import Stumps from "./Stumps.jsx";
 import Performance from "./Performance.jsx";
+import Health from "./Health.jsx";
 import ClientSearch from "./ClientSearch.jsx";
 import JobSheet from "./JobSheet.jsx";
 import { useJobCardRequests } from "./jobNotes";
+import { loadTagRules } from "./tagRules";
 import { useHoursUnit, setHoursUnit } from "./hours";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -26,6 +28,7 @@ const TABS = [
   { id: "schedule", label: "Schedule", need: "dispatch" },        // the crew planning board (week / day)
   { id: "backlog", label: "Backlog", need: "dispatch" },          // back on top (owner, Dec 1)
   { id: "perf", label: "Performance", need: "dispatch" },
+  { id: "health", label: "Health", need: "dispatch" },          // late counts, trend, where late work is stuck (phase 3)
   { id: "stumps", label: "Stumps", need: "dispatch" },
   { id: "quick", label: "Quick pick", need: "dispatch" },
   { id: "comms", label: "Comms", need: ["dispatch", "shop"] },     // group texts (owner, Nov 25)
@@ -66,6 +69,8 @@ export default function DispatchApp() {
       loadMe();
     })();
   }, [loadMe]);
+
+  useEffect(() => { if (me) loadTagRules(); }, [me]);           // the owner's Tag → equipment rules, before any crew check
 
   const pick = (id) => { setTab(id); if (id !== "admin") { try { localStorage.setItem("mts-dispatch-tab", id); } catch {} } };
   const allowed = (t) => me?.perms?.admin || [].concat(t.need).some((n) => me?.perms?.[n]);
@@ -135,6 +140,7 @@ export default function DispatchApp() {
       {current?.id === "schedule" && <Schedule me={me} />}
       {current?.id === "backlog" && <Backlog me={me} />}
       {current?.id === "perf" && <Performance me={me} />}
+      {current?.id === "health" && <Health />}
       {current?.id === "stumps" && <Stumps me={me} />}
       {current?.id === "quick" && <QuickPick me={me} />}
       {current?.id === "comms" && <Comms me={me} />}

@@ -7,7 +7,7 @@ import { importBacklogFiles } from "./parseWorkbook";
 import { openJobCard } from "./jobNotes";
 import TagPill from "./TagPill.jsx";
 import { STATUS, STATUS_ORDER, FACETS, tagColor, tagShort, money, monthName, singleOpsJobUrl, jobColor, gradientColor, ageLegend, PAUSED_COLOR, SEASON_COLOR } from "./backlogModel";
-import { EQUIPMENT_ORDER } from "./crewCheck";
+import { equipmentOrder } from "./crewCheck";
 import BacklogMap, { useJobPoints } from "./BacklogMap.jsx";
 import JobHours from "./JobHours.jsx";
 
@@ -317,7 +317,7 @@ export default function Backlog() {
 
   const groups = useMemo(() => {
     if (groupBy === "equipment") {
-      return [...EQUIPMENT_ORDER, NO_EQUIP].map((k) => ({ key: k, title: k, color: k === NO_EQUIP ? C.edge : "#6d8796", jobs: shown.filter((j) => (k === NO_EQUIP ? !j.needs.length : j.needs.includes(k))) })).filter((g) => g.jobs.length);
+      return [...equipmentOrder(), NO_EQUIP].map((k) => ({ key: k, title: k, color: k === NO_EQUIP ? C.edge : "#6d8796", jobs: shown.filter((j) => (k === NO_EQUIP ? !j.needs.length : j.needs.includes(k))) })).filter((g) => g.jobs.length);
     }
     if (groupBy === "zone") {
       const zs = [...new Set(shown.map((j) => j.zone || "—"))].sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999));

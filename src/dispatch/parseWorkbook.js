@@ -422,16 +422,34 @@ export async function importBacklogFiles(files, prev) {
     }
     for (const [k, v] of Object.entries(goneStumps)) if (now.has(k) || (v.gone && v.gone < isoAdd(today, -400).toISOString().slice(0, 10))) delete goneStumps[k];
     const doneN = Object.values(hist).filter((x) => x.done).length;
+    // SINCE THE LAST UPLOAD (owner, Dec 1 — phase 3): new jobs, jobs gone (done / approved / removed in
+    // SingleOps), tag changes and hour changes — shown after the upload and on the Health tab.
+    const nm = (j) => [j.first, j.last].filter(Boolean).join(" ") || j.last || j.ref;
+    const T = (tags) => [...new Set((tags || []).map((t) => String(t || "").trim().replace(/\s+/g, " ").toUpperCase()).filter(Boolean))];
+    const prevBy = Object.fromEntries((base?.jobs || []).map((j) => [j.ref, j]));
+    const changes = base?.jobs?.length ? {
+      from: base.asOf || null, at: today,
+      added: jobs.filter((j) => !before.has(j.ref)).map((j) => ({ ref: j.ref, name: nm(j), town: j.town || "", hrs: j.hrs || 0 })),
+      gone: [...before].filter((r) => !now.has(r)).map((r) => ({ ref: r, name: nm(prevBy[r]), town: prevBy[r].town || "", hrs: prevBy[r].hrs || 0, done: !!hist[r]?.done })),
+      tags: jobs.filter((j) => prevBy[j.ref]).map((j) => {
+        const a = T(prevBy[j.ref].tags), b = T(j.tags);
+        const plus = b.filter((t) => !a.includes(t)), minus = a.filter((t) => !b.includes(t));
+        return plus.length || minus.length ? { ref: j.ref, name: nm(j), plus, minus } : null;
+      }).filter(Boolean),
+      hrs: jobs.filter((j) => prevBy[j.ref] && Math.abs((j.hrs || 0) - (prevBy[j.ref].hrs || 0)) >= 0.5)
+        .map((j) => ({ ref: j.ref, name: nm(j), from: prevBy[j.ref].hrs || 0, to: j.hrs || 0 })),
+    } : null;
     data = {
       version: 1, source: "singleops-visit-csv", fileName: visit.f.name, asOf: today, jobs,
       history: { ...(prev?.history || {}), ...hist },
-      goneStumps,
+      goneStumps, changes,
       lineItems: Object.fromEntries(Object.entries(base?.lineItems || {}).filter(([r]) => now.has(r))),
       notes: base?.notes || {}, scheduled: [], zones: base?.zones || {}, priority: base?.priority || {},
       forecast: base?.forecast || null, forecastFrom: base?.forecastFrom || base?.asOf || null,
       warnings: [],
     };
     summary.push(`${visit.f.name}: SingleOps visit export — ${jobs.length} visits (${added} new, ${gone} gone since the last upload).`);
+    if (changes && (changes.tags.length || changes.hrs.length)) summary.push(`Changed since the last upload: ${changes.tags.length} visits with different tags, ${changes.hrs.length} with different hours — the list is on the Health tab.`);
     summary.push(`Performance history: ${Object.keys(data.history).length} visits on file (${doneN} completed visits in this file${doneN < 20 ? " — for the Performance tab, export ALL stages, including Completed" : ""}).`);
     if (base) summary.push(`Kept from the last upload: job notes, zones${base.forecast ? ", the forecast" : ""}${Object.keys(data.lineItems).length ? ", the stump split" : ""}.`);
     if (noZone) summary.push(`${noZone} visits have no zone (their zip isn't on the workbook's zone list).`);

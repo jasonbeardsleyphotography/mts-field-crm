@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { api } from "./api";
 import { enrich } from "./backlogModel";
+import { useTagRules } from "./tagRules";
 
 /** The uploaded backlog + jobs on pause, enriched. Shared by Backlog, Schedule and Quick pick. */
 export function useBacklog() {
@@ -8,6 +9,7 @@ export function useBacklog() {
   const [paused, setPaused] = useState({});
   const [deleted, setDeleted] = useState({});
   const [err, setErr] = useState("");
+  const { version: rulesV } = useTagRules();        // equipment needs follow the Tag → equipment rules
   const load = useCallback(async () => {
     try { const d = await api("backlog"); setData(d.empty ? null : d); setErr(""); }
     catch (e) { setErr(`Couldn't load the backlog (${e.message}).`); setData(null); }
@@ -21,7 +23,7 @@ export function useBacklog() {
     return () => clearInterval(t);
   }, []);
   // deleted jobs are left out everywhere (Backlog lists them so they can be restored)
-  const allJobs = useMemo(() => (data ? enrich({ ...data, jobs: data.jobs.filter((j) => !deleted[j.ref]) }, paused) : []), [data, paused, deleted]);
+  const allJobs = useMemo(() => (data ? enrich({ ...data, jobs: data.jobs.filter((j) => !deleted[j.ref]) }, paused) : []), [data, paused, deleted, rulesV]); // eslint-disable-line react-hooks/exhaustive-deps
   // stump-only visits live on the Stumps tab, not in the tree-work lists (owner, Nov 25)
   const jobs = useMemo(() => allJobs.filter((j) => !j.stumpOnly), [allJobs]);
   const pause = useCallback(async (ref, reason, until) => {
@@ -40,5 +42,5 @@ export function useBacklog() {
     const r = await api("deleted", { method: "POST", body: { ref, restore: true } });
     setDeleted(r.deleted || {});
   }, []);
-  return { data, jobs, allJobs, err, load, pause, resume, deleted, remove, restore };
+  return { data, jobs, allJobs, err, load, pause, resume, deleted, remove, restore, paused };
 }

@@ -1,3 +1,4 @@
+// v146: Dispatch: editable Tag → equipment rules, Health tab (late counts, trend per upload, where late work is stuck), "since the last upload" changes.
 // v145: Dispatch Schedule: "Find work" — pick a crew and day, see the jobs it can do (most urgent first, then fill the day near its stops), almost-fits by what is missing, copy for SingleOps.
 // v144: Dispatch: job card (date limits, notify, notes log, SingleOps internal/crew notes), client search in the top bar, Backlog and Performance back as main tabs.
 // v143: Tags in one spelling everywhere; tag filter "by group" matching (either of a kind, and every kind); "Missing tags" quick view.
@@ -188,7 +189,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v145";
+const CACHE = "mts-field-v146";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

@@ -248,6 +248,48 @@ export default async (req) => {
   // JOB NOTES (owner, Dec 1): what the app knows about a job that SingleOps doesn't — date limits, how to let the
   // client know, and a running list of notes (who / when). Kept apart from the uploads, so a new upload never
   // touches them. { ref: { notBefore, doneBy, days:[1..5], notify, entries:[{at, by, text}], at, by } }
+  // TAG → EQUIPMENT RULES (owner, Dec 1 — phase 3): { "<TAG>": { mode: "none" } | { mode: "units", units, names, label } }.
+  // One tag per save; strong read. A tag with no entry follows the rule built into the app (crewCheck.js).
+  if (route === "tagrules" && method === "GET") {
+    const raw = await D().get("rules/tags");
+    return json({ rules: raw ? JSON.parse(raw) : {} });
+  }
+  if (route === "tagrules" && method === "POST") {
+    const b = await body();
+    const tag = String(b?.tag || "").trim().replace(/\s+/g, " ").toUpperCase().slice(0, 60);
+    if (!tag) return json({ error: "bad_data" }, 400);
+    const raw = await D().get("rules/tags");                        // strong read (getStore wrapper)
+    const all = raw ? JSON.parse(raw) : {};
+    const r = b.rule;
+    const who = me.name || me.email;
+    if (!r) delete all[tag];
+    else if (r.mode === "none") all[tag] = { mode: "none", at: Date.now(), by: who };
+    else if (r.mode === "units") {
+      const list = (x) => (Array.isArray(x) ? x : []).map((v) => String(v).slice(0, 60)).slice(0, 40);
+      all[tag] = { mode: "units", units: list(r.units), names: list(r.names), label: String(r.label || "").slice(0, 60), at: Date.now(), by: who };
+    } else return json({ error: "bad_data" }, 400);
+    await D().set("rules/tags", JSON.stringify(all));
+    return json({ rules: all });
+  }
+  // HEALTH TREND (phase 3): one row of numbers per upload day { date: { open, late, lateHrs, … } }, kept 2 years.
+  if (route === "trend" && method === "GET") {
+    const raw = await D().get("backlog/trend");
+    return json({ trend: raw ? JSON.parse(raw) : {} });
+  }
+  if (route === "trend" && method === "POST") {
+    const b = await body();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(b?.date || "") ? b.date : null;
+    if (!date || !b.stats || typeof b.stats !== "object") return json({ error: "bad_data" }, 400);
+    const raw = await D().get("backlog/trend");                     // strong read
+    const all = raw ? JSON.parse(raw) : {};
+    if (all[date] && b.onlyIfMissing) return json({ trend: all });
+    const stats = Object.fromEntries(Object.entries(b.stats).filter(([, v]) => typeof v === "number" && isFinite(v)).slice(0, 40));
+    all[date] = { ...stats, at: Date.now() };
+    const keys = Object.keys(all).sort();
+    keys.slice(0, Math.max(0, keys.length - 730)).forEach((k) => delete all[k]);
+    await D().set("backlog/trend", JSON.stringify(all));
+    return json({ trend: all });
+  }
   if (route === "jobnotes" && method === "GET") {
     const raw = await D().get("jobs/notes");
     return json({ notes: raw ? JSON.parse(raw) : {} });
