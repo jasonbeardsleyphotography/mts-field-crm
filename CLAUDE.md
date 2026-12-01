@@ -82,6 +82,13 @@ also remember one failed check until a full reload). Now: it re-asks every time 
 on the phone (`mts-app-perms`), and if the server says signed out it shows "Dispatch & Soil are hidden — your sign-in has
 lapsed. Tap to sign in again." (→ `/api/oauth/start`, same as the Reconnect bar). A phone known to be Field-only shows nothing.
 
+## Video snapshot (owner, Dec 1 — built v148)
+The in-app recorder (`VideoRecorder.jsx`, the card's "Video" button — NOT "iPhone Video", which hands off to the Camera app
+where we can add nothing) has a camera button (right of the shutter) that works before, during and paused: one frame drawn at
+PHOTO_MAX_DIM, `encodeFrame` (exported from CameraView) → `onSnapshot` → OnsiteWindow saves it through the SAME one-at-a-time
+`photoChainRef` + `storeCameraPhoto(…, "scope")` as camera photos (GPS stamp + site-map pin in one queued write; Drive push once
+the recorder closes). Video is capped at 720p, so snapshots are 720p. Badge = snapshots this session; "Photo saved to Scope" note.
+
 ## Phone vs computer
 `src/device.js` `isPhoneLike()` = primary pointer is coarse. Phone-only steps (RealWork hand-off after Done, its
 clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even one with a touchscreen.
@@ -498,4 +505,3 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   records, but tied to the client: tapping a name (e.g. "Ed Short") shows his history AND his app visits/pipeline
   status together. Both salespeople must see exactly the same history (so it needs a shared home, not one Drive).
 - (Soil reports moved out of ON HOLD — built as /soil, see above.) Soil development PAUSED by the owner (Nov 23) to focus on Dispatch.
-- Video snapshot button (photo from the live video view, with GPS + site-map pin) — explored, not built.

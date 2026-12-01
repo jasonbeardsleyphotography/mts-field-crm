@@ -1,3 +1,4 @@
+// v148: Field app: video snapshot — a camera button on the in-app video recorder saves a still to Scope photos (GPS + site-map pin).
 // v147: Dispatch: saved filter views shared by everyone; Backlog and Quick pick use the same job filter as the Schedule.
 // v146: Dispatch: editable Tag → equipment rules, Health tab (late counts, trend per upload, where late work is stuck), "since the last upload" changes.
 // v145: Dispatch Schedule: "Find work" — pick a crew and day, see the jobs it can do (most urgent first, then fill the day near its stops), almost-fits by what is missing, copy for SingleOps.
@@ -190,7 +191,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v147";
+const CACHE = "mts-field-v148";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

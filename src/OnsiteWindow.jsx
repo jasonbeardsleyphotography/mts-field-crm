@@ -1241,7 +1241,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
     />;
   }
 
-  async function storeCameraPhoto(rawDataUrl, meta) {
+  async function storeCameraPhoto(rawDataUrl, meta, section = cameraSection) {
         // The camera now hands over a photo already at the size budget; only
         // anything else is downscaled here.
         flog("card: saving photo …");
@@ -1264,7 +1264,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           lat: geo.lat, lng: geo.lng, acc: geo.acc,
           source: "photo", photoId: photo.id, ts: Date.now(),
         } : null;
-        const key = cameraSection === "addon" ? "addonPhotos" : "scopePhotos";
+        const key = section === "addon" ? "addonPhotos" : "scopePhotos";
         // CRITICAL: Persist to IDB BEFORE updating React state, through
         // fieldStore's shared per-stop queue. The queue serializes this
         // write with the auto-save's mergeField and any other photo ops,
@@ -1292,7 +1292,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           return;   // not stored — don't show or queue a photo that would vanish
         }
         // Now reflect in component state so the UI updates
-        if (cameraSection === "addon") setAddonPhotos(prev => sortPhotosByTs([...prev, photo]));
+        if (section === "addon") setAddonPhotos(prev => sortPhotosByTs([...prev, photo]));
         else setScopePhotos(prev => sortPhotosByTs([...prev, photo]));
         if (pin) setMapPins(prev => [...prev, pin]);
         markStopForPhotoSync(s.id); // queued for Drive upload (runs once the camera closes)
@@ -1633,7 +1633,20 @@ ${combined}`);
   if (showVideoRecorder) {
     return <VideoRecorder
       onRecorded={handleRecordedVideo}
-      onClose={() => setShowVideoRecorder(false)}
+      // VIDEO SNAPSHOT (owner, Dec 1): a still from the live video view → Scope photos, saved exactly like a
+      // camera photo (GPS stamp + site-map pin, one at a time through the same chain).
+      onSnapshot={(dataUrl, meta) => {
+        shotsThisCameraRef.current++;
+        flog("card: video snapshot queued to save", `#${shotsThisCameraRef.current}`);
+        photoChainRef.current = photoChainRef.current.then(() => storeCameraPhoto(dataUrl, meta, "scope")).catch((e) => flog("card: snapshot save error", e?.message));
+      }}
+      onClose={() => {
+        setShowVideoRecorder(false);
+        if (shotsThisCameraRef.current) {
+          shotsThisCameraRef.current = 0;
+          photoChainRef.current.then(() => { if (token) queueFieldDriveSync(token, s.id); });
+        }
+      }}
     />;
   }
 

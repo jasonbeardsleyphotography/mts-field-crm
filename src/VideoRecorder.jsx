@@ -2,6 +2,9 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { IconX } from "./icons";
 import { useCoverVideo } from "./coverVideo";
 import { setPhotoSyncPaused } from "./photoSync";
+import { PHOTO_MAX_DIM, makeThumb } from "./imageUtils";
+import { encodeFrame } from "./CameraView.jsx";
+import { flog } from "./freezeLog";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    MTS — Video Recorder
@@ -52,7 +55,7 @@ function portraitBottomEdge() {
 
 const fmtDur = (s) => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
 
-export default function VideoRecorder({ onRecorded, onClose }) {
+export default function VideoRecorder({ onRecorded, onClose, onSnapshot }) {
   const videoRef    = useRef(null);
   useCoverVideo(videoRef);   // fill the screen even when iOS ignores object-fit
   // Hold background photo uploads and Drive downloads while recording.
@@ -73,6 +76,39 @@ export default function VideoRecorder({ onRecorded, onClose }) {
   // "idle" | "recording" | "paused" | "finishing"
   const [state, setState] = useState("idle");
   const [duration, setDuration] = useState(0);
+
+  // ── SNAPSHOT (owner, Dec 1): a still from the live view, any time (before, while recording or paused).
+  // One frame, drawn once at photo size and encoded off the main thread — the recording keeps going.
+  // The video is capped at 720p, so snapshots are 720p (the camera's photos are sharper).
+  const [snaps, setSnaps] = useState(0);
+  const [snapFlash, setSnapFlash] = useState(false);
+  const [snapNote, setSnapNote] = useState("");
+  const snapBusy = useRef(false);
+  const snapNoteT = useRef(null);
+  const snapshot = async () => {
+    const v = videoRef.current;
+    if (!v || !onSnapshot || snapBusy.current) return;
+    const vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return;
+    snapBusy.current = true;
+    setSnapFlash(true); haptic(14); setTimeout(() => setSnapFlash(false), 90);
+    flog("vid: SNAPSHOT", `${vw}x${vh}`);
+    const c = document.createElement("canvas");
+    try {
+      const k = Math.min(1, PHOTO_MAX_DIM / Math.max(vw, vh));
+      c.width = Math.round(vw * k); c.height = Math.round(vh * k);
+      c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+      const thumb = makeThumb(c);
+      const dataUrl = await encodeFrame(c);
+      if (dataUrl && dataUrl.length > 100) {
+        onSnapshot(dataUrl, { sized: true, thumb });
+        setSnaps((n) => n + 1);
+        setSnapNote("Photo saved to Scope");
+        clearTimeout(snapNoteT.current); snapNoteT.current = setTimeout(() => setSnapNote(""), 1400);
+      } else flog("vid: snapshot empty");
+    } catch (e) { flog("vid: snapshot failed", e?.message || String(e)); }
+    finally { try { c.width = 0; c.height = 0; } catch {} snapBusy.current = false; }
+  };
 
   // Zoom — same hardware-constraint approach as CameraView.jsx; the track
   // recorded by MediaRecorder is the same track this zoom is applied to, so
@@ -299,6 +335,12 @@ export default function VideoRecorder({ onRecorded, onClose }) {
 
   const recording = state === "recording";
   const paused = state === "paused";
+  const snapBtn = onSnapshot ? (
+    <button onClick={snapshot} disabled={!ready} aria-label="Take a photo from the video" style={{ ...fab(), position: "relative", opacity: ready ? 1 : 0.45 }}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
+      {snaps > 0 && <span style={{ position: "absolute", top: -6, right: -6, minWidth: 20, height: 20, borderRadius: 10, background: "#FFCC00", color: "#000", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>{snaps}</span>}
+    </button>
+  ) : null;
   const sideways = ctrlEdge !== "bottom";
 
   const presets = zoomCaps.supported
@@ -340,6 +382,13 @@ export default function VideoRecorder({ onRecorded, onClose }) {
     >
       <video ref={videoRef} playsInline muted autoPlay
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+
+      {/* snapshot flash + "saved" note */}
+      {snapFlash && <div style={{ position: "absolute", inset: 0, background: "#fff", opacity: 0.55, pointerEvents: "none" }} />}
+      {snapNote && (
+        <div style={{ position: "absolute", top: "max(56px, calc(var(--safe-top) + 44px))", left: "50%", transform: "translateX(-50%)", padding: "5px 12px", borderRadius: 999,
+                      background: "rgba(28,28,30,.85)", color: "#FFCC00", fontSize: 12.5, fontWeight: 700, pointerEvents: "none", whiteSpace: "nowrap" }}>{snapNote}</div>
+      )}
 
       {/* Recording pulse border */}
       {recording && (
@@ -472,8 +521,9 @@ export default function VideoRecorder({ onRecorded, onClose }) {
             </>
           )}
 
-          {/* Spacer keeps the controls centered regardless of which buttons are shown */}
-          <div style={{ width: 44, height: 44, flexShrink: 0 }} />
+          {/* Snapshot (owner, Dec 1) — a still photo from the live view, before, during or paused; else a spacer
+              that keeps the controls centred */}
+          {snapBtn || <div style={{ width: 44, height: 44, flexShrink: 0 }} />}
         </div>
       </div>
 

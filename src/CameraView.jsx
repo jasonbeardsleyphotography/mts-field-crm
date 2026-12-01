@@ -75,7 +75,7 @@ const haptic = (ms = 10) => { try { navigator.vibrate?.(ms); } catch {} };
 
 // The chosen frame -> the stored JPEG, in one step: it is already at the
 // final size, and toBlob encodes off the main thread.
-async function encodeFrame(c) {
+export async function encodeFrame(c) {
   flog("cam: encode (toBlob) …");
   const blob = await new Promise((res) => {
     // A toBlob that never calls back would leave the shutter locked for good.
