@@ -99,6 +99,20 @@ build the button, the card fields and the Build List page only once he shares th
 clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even one with a touchscreen.
 
 ## Onsite card data for proposals
+- LAYOUT (owner, Dec 1, v150 — OnsiteWindow is shared by Route and Pipeline): header LEFT = name + ✎ edit beside it, job #
+  under it; RIGHT = address, phone, email. Scope box starts ~half its old height (rows 2, min 62 px) and grows with the text
+  (`scopeBoxRef` effect, runs every render on purpose — a stale height would hide text). VIDEO section only when the card has
+  a video / upload in progress / iPhone Video entry. Order: scope + capture buttons → video → PROPOSALS → Job tags → Site plan.
+- PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
+  = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
+  (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
+  a template yet" — never dropped. Removing a template moves filled rows there and drops only untouched usual-item rows. Rows open
+  a bottom sheet (portal to body — the card's scroll body is transformed for swipe, which traps position:fixed) with catalog
+  search, ★ usual + recent items, tree chips (recent, `mts-li-recent`), Where chips, − / + qty, note, "On which proposal".
+  "✨ From my notes" per block = extractLineItems(tpl) (Gemini via /api/ai), suggestions carry `tpl`, ✓ / ✕ / Add all.
+  TEMPLATE RECIPES (`src/templateRecipes.js`): a template's usual items, saved with "★ Save these as …'s usual items", auto-added
+  as blank rows when that template is picked; localStorage `mts-tpl-recipes` + Drive "template-recipes.json" (merged newest per
+  template; Drive writes wait for the account gate via driveReq). Phase two (owner): assign photos to each line item.
 - `jobTags` (SingleOps' 71 tags, colours in `singleOpsCatalog.js`) and `templates` ({ GTC, PHC, LC } → arrays of
   template names; older records may contain "" entries, which are ignored) are saved on each visit record and sync like notes. Template lists live
   in `SINGLEOPS_TEMPLATES`; the two TICK + MOSQUITO templates were filed under PHC (owner may move them to LC).

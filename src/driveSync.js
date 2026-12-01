@@ -341,6 +341,17 @@ export async function loadPhoneSettings(token) {
   return (await loadJson(token, PREFS_FILE, rootId))?.prefs || null;
 }
 
+// ── TEMPLATE RECIPES (see templateRecipes.js): each proposal template's usual line items ──
+const RECIPES_FILE = "template-recipes.json";
+export async function loadTemplateRecipes(token) {
+  const rootId = await findOrCreateFolder(token, FOLDER_NAME);
+  return (await loadJson(token, RECIPES_FILE, rootId))?.recipes || null;
+}
+export async function saveTemplateRecipes(token, recipes) {
+  const rootId = await findOrCreateFolder(token, FOLDER_NAME);
+  await saveJson(token, RECIPES_FILE, rootId, { recipes, savedAt: Date.now() });
+}
+
 export async function loadAppState(token) {
   try {
     // Newest app-state file across every "MTS Field" folder (see
