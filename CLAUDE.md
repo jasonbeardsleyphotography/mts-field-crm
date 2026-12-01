@@ -219,8 +219,18 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   Schedule's CREW / BACKLOG / PERFORMANCE sub-tabs are gone; ScheduleArea removed.) PLAN AGREED Dec 1: SingleOps stays the
   calendar (no API; owner uploads exports); the app = people/equipment/crews (Shop Board) + finding the right jobs for each
   crew (tags first) + planning ahead on the week board, which the owner then types into SingleOps; uploads drop done jobs.
-  Phase 1 (done): job card, client search, notes. Phase 2: "Find work" (anchor job, then fill the day; near-fits by tag;
-  lands on the week board; Copy for SingleOps). Phase 3: editable Tag → equipment rules, Health (late counts/trend).
+  Phase 1 (done): job card, client search, notes. Phase 2 (done, v145): "Find work" (see FIND WORK). Phase 3: editable Tag → equipment rules, Health (late counts/trend).
+- FIND WORK (owner, Dec 1 — phase 2; `src/dispatch/FindWork.jsx`): Schedule's third mode [🔎 Find work | Week | Day], now the
+  DEFAULT (`mts-sched-mode2` = "find"). Pick a crew (staffed crews of the day, `mts-find-crew`) and a day (the crew's own Mon–Fri
+  strip with its load). Left = every Schedule candidate that passes the SAME JobFilter (tags first) and `checkJob` for that crew
+  (+ job-card date limits; "was due by" still fits — it's urgent). Order (`urgencyOf`): Emergency → Priority → past promise /
+  past "done by" (most late) → promise window end / season end / "done by" within 14 days → on time oldest → flex 99 → waiting
+  for season → Purgatory / scheduled. Once the crew has a stop that day ("anchor") it FILLS THE DAY: Emergency/Priority, then
+  jobs that fit the hours left, then ≤3 mi / ≤8 mi / further from its stops, then urgency (sort menu: Fill / Most urgent /
+  Nearest / Oldest). Each row has a why line + "+ Add" (= addToDay, undoable, lands on the week board). Right = crew card (people,
+  load, crewTags, the day's jobs with ✕), "Almost fits — one thing missing" chips grouped by the missing machine / crew size /
+  date limit (`holdUp`; 2+ problems are only counted), map (stops + top 40), "⧉ Copy <crew> for SingleOps" / "Copy the whole
+  day" (`singleOpsText`: day, crew (foreman) — people, "n. #ref Name · address · hours (day k of n)").
 - PERFORMANCE (`Performance.jsx`): promise (Backlog weeks) vs start, in Mon–Fri work weeks from Converted to Active; on time =
   started within promise → promise + 2; 99, seasonal (08 tags) and NO Backlog entry (blank, 0 or under 1) left out; stump visits optional. Data = `backlog.history`
   { ref: { name, town, activeAt, start, done, promised, rep, hrs, stumps, seasonal } } built by `visitHistory` from EVERY row
@@ -254,8 +264,8 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
 - Schedule job list (Nov 25): EMERGENCY / PRIORITY always listed (top), even when scheduled in SingleOps / in Purgatory /
   "Hiding scheduled", until placed here; a job dropped on a crew leaves the list at once (`pending`). Tags (TagFilter):
   INCLUDE and EXCLUDE rows, each with ANY / ALL (`any`, `excAll`); tags filter, the sort only orders.
-- WEEK BOARD (owner, Nov 30; `src/dispatch/WeekBoard.jsx`) — Schedule → Crew now OPENS ON IT (`mts-sched-mode2`, default
-  "week"; "▸ Day view" for one day with map / route order / call list). Crews (staffed that week, yard order) down the side,
+- WEEK BOARD (owner, Nov 30; `src/dispatch/WeekBoard.jsx`) — the Schedule's "Week" mode (`mts-sched-mode2`; since v145 the default
+  is "find"; "Day" for one day with map / route order / call list). Crews (staffed that week, yard order) down the side,
   Mon–Fri (Sun–Sat with weekends on) across, like ServiceTitan's weekly dispatch board: a multi-day job is ONE bar across its
   consecutive days (lanes packed per crew); drag its striped right edge = change its number of days (`setLength`, undoable;
   ±1 day / changeDays go through it too); drag a bar = move the whole job (moveTo); drag from the job list, or tap a job then

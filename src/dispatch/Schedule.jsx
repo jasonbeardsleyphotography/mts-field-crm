@@ -8,6 +8,7 @@ import { fmtH, useHoursUnit, dayOsh } from "./hours";
 import JobFilter, { emptyFilter, passFilter, cleanFilter } from "./JobFilter.jsx";
 import WeekBoard from "./WeekBoard.jsx";
 import SoCheck from "./SoCheck.jsx";
+import FindWork from "./FindWork.jsx";
 import { useJobNotes, dateIssues, noteBadges, openJobCard } from "./jobNotes";
 import { PauseForm, promiseText, PurgatoryModal, CheckBackBanner } from "./Backlog.jsx";
 import { useJobPoints, loadMaps } from "./BacklogMap.jsx";
@@ -529,7 +530,7 @@ export default function Schedule({ me }) {
   const [pausing, setPausing] = useState(false);
   const [board, setBoard] = useState(null);          // { core, crews, from }
   const [weekends, setWeekends] = useWeekends();
-  const [mode, setMode] = useState(() => { try { return localStorage.getItem("mts-sched-mode2") || "week"; } catch { return "week"; } });
+  const [mode, setMode] = useState(() => { try { return localStorage.getItem("mts-sched-mode2") || "find"; } catch { return "week"; } });
   const [mapOpen, setMapOpenS] = useState(() => { try { return localStorage.getItem("mts-sched-map") !== "0"; } catch { return true; } });
   const setMapOpen = (v) => { setMapOpenS(v); try { localStorage.setItem("mts-sched-map", v ? "1" : "0"); } catch {} };
   const [dropOver, setDropOver] = useState(null);
@@ -570,7 +571,7 @@ export default function Schedule({ me }) {
   const weekStartIso = isoOf(weekStartOf(new Date(iso + "T12:00:00")));
   const weekDays = useMemo(() => (weekends ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]).map((i) => isoOf(addDays(new Date(weekStartIso + "T12:00:00"), i))), [weekStartIso, weekends]);
   useEffect(() => {
-    if (mode !== "week") return;
+    if (mode === "day") return;                                    // week board + Find work's week strip
     let dead = false;
     Promise.all(weekDays.map((d) => crewsForDay(d).then((b) => [d, b]))).then((list) => { if (!dead) setBoards(Object.fromEntries(list)); });
     const t = setInterval(async () => { if (document.hidden || savingRef.current) return; const wk = await shopSchedRange(weekStartIso, 7); if (!dead && !savingRef.current) setWeek(wk); }, 10000);
@@ -869,8 +870,14 @@ export default function Schedule({ me }) {
     <div className="wrap" style={{ maxWidth: 2000, paddingBottom: 12 }}>
       {/* day / week picker */}
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
-        <button className="btn st" data-primary={mode === "week" ? 1 : 0} onClick={() => setMode((m) => (m === "week" ? "day" : "week"))}
-                title="Crews for the whole week on the right (drag jobs into any day)">{mode === "week" ? "▸ Day view" : "▾ Week view"}</button>
+        {/* FIND WORK · WEEK · DAY (owner, Dec 1): Find work = the jobs one crew can do, most urgent / nearest first */}
+        <span className="seg" style={{ display: "inline-flex" }}>
+          {[["find", "🔎 Find work", "Pick a crew and a day: the jobs it can do, most urgent first, then fill the day nearby"],
+            ["week", "Week", "Crews × the whole week (drag jobs into any day)"], ["day", "Day", "One day: crews, map, route order, call list"]].map(([k, l, t], i) => (
+            <button key={k} className="btn st" data-mode={k} data-primary={mode === k ? 1 : 0} title={t} onClick={() => { setFitCrew(null); setMode(k); }}
+                    style={{ borderRadius: i === 0 ? "3px 0 0 3px" : i === 2 ? "0 3px 3px 0" : 0, marginLeft: i ? -1 : 0 }}>{l}</button>
+          ))}
+        </span>
         <button className="btn st" onClick={() => setIso(isoOf(addDays(new Date(iso + "T12:00:00"), -7)))}>‹</button>
         {mode === "week" && <b className="st" style={{ fontSize: 16, padding: "0 6px" }}>{new Date(weekDays[0] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })} – {new Date(weekDays[weekDays.length - 1] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</b>}
         {mode !== "week" && (weekends ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]).map((i) => {
@@ -897,7 +904,7 @@ export default function Schedule({ me }) {
         </button>
         <span className="spacer" />
         <button className="chip st" data-on={weekends ? 1 : 0} onClick={() => setWeekends(!weekends)} title="Weekends are off unless this is on">{weekends ? "Weekends: ON" : "Weekends: off"}</button>
-        {mode !== "week" && <button className="chip st" data-on={mapOpen ? 1 : 0} onClick={() => setMapOpen(!mapOpen)} title="Show or hide the map">{mapOpen ? "Map: on" : "Map: off"}</button>}
+        {mode === "day" && <button className="chip st" data-on={mapOpen ? 1 : 0} onClick={() => setMapOpen(!mapOpen)} title="Show or hide the map">{mapOpen ? "Map: on" : "Map: off"}</button>}
         <button className="btn st" onClick={() => setRulesOpen((o) => !o)}>Tag → equipment</button>
         <span className="hint">{saving ? "Saving…" : mode === "week" ? "" : board ? (board.from === iso ? "Crews from this day's Shop Board." : board.from === "standing" ? "Crews from the standing Shop Board setup." : `Crews from the Shop Board (same as ${board.from}).`) : ""}</span>
       </div>
@@ -910,6 +917,11 @@ export default function Schedule({ me }) {
           each scrolling on its own inside the screen — the page itself doesn't grow, so the list and every
           crew stay reachable while dragging. The crew chips across the top of the right side are always
           there as drop targets (and tap targets for a picked job). ═══ */}
+      {mode === "find" ? (
+        <FindWork iso={iso} weekDays={weekDays} setIso={setIso} today={today} board={board} boards={boards} week={week} assign={assign} byCrew={byCrew}
+                  candidates={candidates} filt={filt} setFilt={setFilt} jobBy={jobBy} points={points} jnotes={jnotes} entryHrs={entryHrs} crewColor={crewColor}
+                  peopleOn={peopleOn} checks={checks} addToDay={addToDay} removeFrom={removeFrom} shop={shop} MapView={ScheduleMap} JobChecks={JobChecks} />
+      ) : (
       <div className={`sched-bench${mode === "week" ? " wk" : ""}${trayOpen ? "" : " notray"}`}>
         {/* ── LEFT: jobs to place ── */}
         <div className="bench-col card">
@@ -1181,9 +1193,11 @@ export default function Schedule({ me }) {
           </div>
         </div>
       </div>
+      )}
       <style>{`
         .sched-bench { display:grid; grid-template-columns: minmax(380px, 40%) minmax(0, 1fr); gap:10px; height: calc(100vh - 150px); min-height: 520px; }
         .sched-bench.wk { grid-template-columns: minmax(360px, 30%) minmax(0, 1fr); }
+        .sched-bench.fw { grid-template-columns: minmax(380px, 48%) minmax(0, 1fr); }
         .sched-bench.notray { grid-template-columns: minmax(0, 1fr); }
         .sched-bench.notray > .bench-col:first-child { display:none; }
         .bench-col { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
