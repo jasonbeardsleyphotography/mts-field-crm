@@ -2182,7 +2182,8 @@ export default function App() {
     }
     // RealWork (and its iPhone Shortcuts) is a phone step. On a computer, Done
     // just saves the visit and moves on to the next stop.
-    if (stop?.isTask && isPhoneLike()) {
+    // Skip RW (owner, Dec 1): Done without RealWork — straight to the next-stop screen.
+    if (stop?.isTask && isPhoneLike() && !opts.skipRW) {
       // The visit is saved and filed above, so it is safe to leave the app from
       // here. Park the next stop first: if iOS closes the app while you are in
       // RealWork, it comes back on relaunch.

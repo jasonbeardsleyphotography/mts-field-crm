@@ -188,13 +188,16 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   // Scope box: about half its old height when short, and grows to fit what's written (owner, Dec 1).
   // The card's photos for attaching to proposal line items (ProposalBlocks): key + tile picture + zone.
   const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "" })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
-  const scopeBoxRef = useRef(null);
-  useEffect(() => {
-    const el = scopeBoxRef.current; if (!el) return;
+  // Measured only when the text changes or the box (re)appears — a stable callback ref, not every render.
+  const sizeScopeBox = (el) => {
+    if (!el) return;
     el.style.height = "auto";
     el.style.height = Math.max(62, Math.min(el.scrollHeight + 2, 520)) + "px";
     el.style.overflowY = el.scrollHeight + 2 > 520 ? "auto" : "hidden";
-  });
+  };
+  const scopeElRef = useRef(null);
+  const scopeBoxRef = useCallback((el) => { scopeElRef.current = el; sizeScopeBox(el); }, []);
+  useEffect(() => { sizeScopeBox(scopeElRef.current); }, [scopeNotes]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [markupIdx, setMarkupIdx] = useState(null);
   const [dlSet, setDlSet] = useState(() => new Set());
@@ -1641,7 +1644,8 @@ ${combined}`);
   // Goes through the per-stop write queue so concurrent photoSync URL writes
   // aren't clobbered — we merge state's photos with IDB's photos by ts/url,
   // preferring state's dataUrl (newer markup) and IDB's url (newer sync).
-  const handleDone = async () => {
+  const handleDone = async ({ skipRW = false } = {}) => {
+    const toRW = sendToRealWorkOnDone && !skipRW;     // Skip RW: no clipboard copy, no RealWork hand-off
     // RealWork, "Send to RealWork" switched on: copy the visit's first photo
     // NOW, while this tap is still live — iOS only allows a copy during the tap,
     // and the save below takes long enough to outlast it. The PNG is still being
@@ -1651,11 +1655,11 @@ ${combined}`);
     const firstPhoto = scopePhotos[0] || addonPhotos[0];
     // Only where Done leads to the RealWork hand-off (the route screen) —
     // elsewhere, e.g. Pipeline, this would just overwrite the clipboard.
-    if (sendToRealWorkOnDone && firstPhoto && isSendReady()) sendClip = copyPhotoToClipboard(firstPhoto, token);
+    if (toRW && firstPhoto && isSendReady()) sendClip = copyPhotoToClipboard(firstPhoto, token);
     // Otherwise put the client's name on the clipboard, ready to paste into
     // RealWork. Saving a photo through the share sheet doesn't touch the
     // clipboard, so the name is still there when RealWork opens.
-    else if (sendToRealWorkOnDone) copyClientName(s.cn);
+    else if (toRW) copyClientName(s.cn);
 
     await updateField(s.id, (existing) => {
       const ex = existing || {};
@@ -1677,7 +1681,7 @@ ${combined}`);
         addonPhotos: mergePhotos(addonPhotos, ex.addonPhotos || []),
       };
     }).catch(() => {});
-    onDone(sendClip ? { sendClip } : undefined);
+    onDone(skipRW ? { skipRW: true } : sendClip ? { sendClip } : undefined);
   };
 
   // Swipe left on body → pipeline
@@ -2186,12 +2190,16 @@ ${combined}`);
         </div>
       )}
 
-      {/* ── STICKY BOTTOM BAR ──────────────────────────────────────── */}
+      {/* ── STICKY BOTTOM BAR (owner, Dec 1): DONE on the left (70%) + SKIP RW on the right (30%).
+          Skip RW = Done without the RealWork hand-off: saves and files the visit, then straight to the next-stop
+          screen. Only where Done leads to RealWork (route visit on a phone); elsewhere DONE fills the bar.
+          (Call / Text / Directions were removed here — the phone number in the header is tap-to-call.) ── */}
       <div style={{flexShrink:0,padding:"10px 16px",paddingBottom:"max(10px,env(safe-area-inset-bottom))",background:"#0d0f18",borderTop:"1px solid #1a1f2e",display:"flex",gap:8,zIndex:101}}>
-        {s.phone && <a href={`tel:${s.phone.replace(/\D/g,"")}`} style={{flex:1,padding:"12px 0",borderRadius:10,background:"#1a2035",border:"1px solid #252d47",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",textDecoration:"none"}}><IconPhone size={18} color="#aac0d5"/></a>}
-        {s.phone && <button onClick={() => window.open(`sms:${s.phone.replace(/\D/g,"")}`,"_self")} style={{flex:1,padding:"12px 0",borderRadius:10,background:"#1a2035",border:"1px solid #252d47",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><IconMessageSquare size={18} color="#aac0d5"/></button>}
-        {s.addr && <button onClick={() => openDirections(s.addr)} aria-label="Navigate" style={{flex:1,padding:"12px 0",borderRadius:10,background:"rgba(59,130,246,.1)",border:"1px solid rgba(59,130,246,.2)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><IconNavigation size={18} color="#3B82F6"/></button>}
-        <button onClick={handleDone} style={{flex:3,padding:"12px 0",borderRadius:10,background:"rgba(16,185,129,.15)",border:"1px solid rgba(16,185,129,.25)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><IconCheckCircle size={18} color="#10B981"/><span style={{fontSize:13,color:"#10B981",fontWeight:800,fontFamily:F,letterSpacing:0.5}}>DONE</span></button>
+        <button onClick={() => handleDone()} style={{flex:sendToRealWorkOnDone ? 7 : 1,minWidth:0,padding:"12px 0",borderRadius:10,background:"rgba(16,185,129,.15)",border:"1px solid rgba(16,185,129,.25)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}><IconCheckCircle size={18} color="#10B981"/><span style={{fontSize:13,color:"#10B981",fontWeight:800,fontFamily:F,letterSpacing:0.5}}>DONE</span></button>
+        {sendToRealWorkOnDone && (
+          <button onClick={() => handleDone({ skipRW: true })} title="Done, without opening RealWork — straight to the next stop" aria-label="Skip RealWork"
+            style={{flex:3,minWidth:0,padding:"12px 0",borderRadius:10,background:"#1a2035",border:"1px solid #252d47",cursor:"pointer",color:"#c4d0e0",fontSize:13,fontWeight:800,fontFamily:F,letterSpacing:1,whiteSpace:"nowrap"}}>SKIP RW</button>
+        )}
       </div>
       </div>{/* end .mts-onsite-shell */}
     </div>
