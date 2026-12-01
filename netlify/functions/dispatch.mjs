@@ -29,6 +29,8 @@
      POST   paused {ref, reason, until} | {ref, remove}   pause / edit / resume a job
      GET    deleted                 (dispatch) jobs deleted from the backlog { ref: { at, by, name } }
      POST   deleted {ref, name} | {ref, restore}          delete / restore a job
+     GET    jobnotes                (dispatch) app notes per job { ref: { notBefore, doneBy, days, notify, entries } }
+     POST   jobnotes {ref, set, add, removeAt}             change date limits / notify, add or remove a note
      GET    stumps                  (dispatch) stump workflow per job { ref: { stage, called, clearFrom, clearTo, note, snap } }
      POST   stumps {ref, set}                              change one job's stage / dates / note
      POST   geocode  {items:[{id,addr}]}  (dispatch) lat/lng, cached
@@ -242,6 +244,34 @@ export default async (req) => {
     else all[ref] = { at: Date.now(), by: me.name || me.email, name: String(b.name || "").slice(0, 80) };
     await D().set("backlog/deleted", JSON.stringify(all));
     return json({ deleted: all });
+  }
+  // JOB NOTES (owner, Dec 1): what the app knows about a job that SingleOps doesn't — date limits, how to let the
+  // client know, and a running list of notes (who / when). Kept apart from the uploads, so a new upload never
+  // touches them. { ref: { notBefore, doneBy, days:[1..5], notify, entries:[{at, by, text}], at, by } }
+  if (route === "jobnotes" && method === "GET") {
+    const raw = await D().get("jobs/notes");
+    return json({ notes: raw ? JSON.parse(raw) : {} });
+  }
+  if (route === "jobnotes" && method === "POST") {
+    const b = await body();
+    const ref = String(b?.ref || "").slice(0, 40);
+    if (!ref) return json({ error: "bad_data" }, 400);
+    const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "");
+    const raw = await D().get("jobs/notes");                       // strong read (getStore wrapper)
+    const all = raw ? JSON.parse(raw) : {};
+    const n = { entries: [], ...(all[ref] || {}) };
+    const set = b.set || {};
+    if ("notBefore" in set) n.notBefore = d(set.notBefore);
+    if ("doneBy" in set) n.doneBy = d(set.doneBy);
+    if ("days" in set) n.days = Array.isArray(set.days) ? [...new Set(set.days.map(Number).filter((x) => x >= 0 && x <= 6))].sort() : [];
+    if ("notify" in set) n.notify = String(set.notify || "").slice(0, 400);
+    const who = me.name || me.email;
+    if (b.add && String(b.add).trim()) n.entries = [...n.entries, { at: Date.now(), by: who, text: String(b.add).trim().slice(0, 2000) }].slice(-100);
+    if (b.removeAt) n.entries = n.entries.filter((e) => e.at !== Number(b.removeAt));
+    n.at = Date.now(); n.by = who;
+    all[ref] = n;
+    await D().set("jobs/notes", JSON.stringify(all));
+    return json({ notes: all });
   }
   // STUMPS workflow (owner, Nov 25): per job { stage, called, clearFrom, clearTo, note, snap, at, by }.
   // One job per save; the newest save of a job wins (server clock). snap = the job's details

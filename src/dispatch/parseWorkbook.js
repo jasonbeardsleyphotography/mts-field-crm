@@ -76,6 +76,13 @@ function readLineItems(rows, lineItems, notes) {
       const parts = ["Internal Notes", "Crew Notes"].map((k) => (lh.col(k) != null ? stripHtml(row[lh.col(k)]) : "")).filter(Boolean);
       if (parts.length) notes[id] = [...new Set(parts)].join("\n— ");
     }
+    // kept apart too (owner, Dec 1): the job card shows SingleOps' Internal Notes and Crew Notes as their own sections
+    if (notes) {
+      const sep = (notes._sep = notes._sep || {});
+      const o = (sep[id] = sep[id] || { internal: [], crew: [] });
+      const add = (k, list) => { const v = lh.col(k) != null ? stripHtml(row[lh.col(k)]) : ""; if (v && !list.includes(v)) list.push(v); };
+      add("Internal Notes", o.internal); add("Crew Notes", o.crew);
+    }
     n++;
   }
   return n;
@@ -318,6 +325,7 @@ function visitJobs(rows, h, prev, today) {
       activeAt,
       tags: str(g(r, "Tags")).split(",").map((t) => t.trim()).filter(Boolean),
       notes: p?.notes || prev?.notes?.[id] || "",
+      soInternal: p?.soInternal || "", soCrew: p?.soCrew || "",     // SingleOps notes, kept from the last line-item upload
       schedDate: sched ? (start >= today ? start : today) : null,
       schedWho: sched ? str(g(r, "Assignee(s)")) || str(g(r, "Assignees")) : "",
       // SingleOps' own schedule for this visit (Schedule → carried onto the crews by syncSingleOps)
@@ -443,7 +451,12 @@ export async function importBacklogFiles(files, prev) {
     data.lineItems = { ...(data.lineItems || {}), ...li };      // visits not in this report keep what they had
     // notes from SingleOps (Internal + Crew notes) win over the workbook's
     let nn = 0;
-    data.jobs = data.jobs.map((j) => (liNotes[j.ref] ? (nn++, { ...j, notes: liNotes[j.ref] }) : j));
+    const sep = liNotes._sep || {};
+    data.jobs = data.jobs.map((j) => {
+      const sp = sep[j.ref];
+      const extra = sp ? { soInternal: sp.internal.join("\n\n"), soCrew: sp.crew.join("\n\n") } : {};
+      return liNotes[j.ref] ? (nn++, { ...j, notes: liNotes[j.ref], ...extra }) : { ...j, ...extra };
+    });
     const matched = data.jobs.filter((j) => li[j.ref]).length;
     summary.push(`${c.f.name}: line items for ${Object.keys(li).length} visits (${matched} of the ${data.jobs.length} in the backlog) — stump grinding hours, stump cleanup and soil & seed counts${nn ? `, notes for ${nn}` : ""}.`);
     if (matched < data.jobs.length) summary.push(`${data.jobs.length - matched} backlog visits aren't in the line-item report (it may be filtered to unscheduled visits) — they keep their last stump split.`);

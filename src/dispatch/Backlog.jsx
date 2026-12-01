@@ -4,6 +4,7 @@ import { useBacklog } from "./useBacklog";
 import { fmtH, useHoursUnit } from "./hours";
 import { C } from "./theme";
 import { importBacklogFiles } from "./parseWorkbook";
+import { openJobCard } from "./jobNotes";
 import TagPill from "./TagPill.jsx";
 import { STATUS, STATUS_ORDER, FACETS, tagColor, tagShort, money, monthName, singleOpsJobUrl, jobColor, gradientColor, ageLegend, PAUSED_COLOR, SEASON_COLOR } from "./backlogModel";
 import { EQUIPMENT_ORDER } from "./crewCheck";
@@ -213,6 +214,7 @@ function JobCard({ j, selected, onSelect, cardRef, colorBy, zoneColors, onPause,
         )}
         {selected && (
           <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
+            <button className="btn st" data-primary="1" onClick={() => openJobCard(j.ref)}>Job card</button>
             <a className="btn st" href={singleOpsJobUrl(j.ref)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>Open in SingleOps</a>
             <a className="btn st" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.addr)}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>Address</a>
             <button className="btn st" style={{ borderColor: PAUSED_COLOR }} onClick={() => { setDeleting(false); setPausing((v) => !v); }}>{j.paused ? "Purgatory: edit / bring back" : "⏸ Purgatory…"}</button>
@@ -232,7 +234,8 @@ function CallActions({ j, pause, resume, remove }) {
   return (
     <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <a className="btn st" href={singleOpsJobUrl(j.ref)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>Open in SingleOps</a>
+        <button className="btn st" data-primary="1" onClick={() => openJobCard(j.ref)}>Job card</button>
+            <a className="btn st" href={singleOpsJobUrl(j.ref)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>Open in SingleOps</a>
         <button className="btn st" style={{ borderColor: PAUSED_COLOR }} onClick={() => setAct((a) => (a === "pause" ? null : "pause"))}>{j.paused ? "Purgatory: edit / bring back" : "⏸ Purgatory…"}</button>
         <button className="btn st" data-danger="1" onClick={() => setAct((a) => (a === "del" ? null : "del"))}>🗑 Delete…</button>
       </div>

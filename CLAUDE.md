@@ -215,9 +215,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
 - TITLE BARS (owner picked look B, Nov 25): compact Dispatch bar (`.hd.compact`, no subtitle/stripes) + slim second bars
   (`.hd.slim`: the Shop Board's tabs/Live/Day sheet; Schedule's CREW · BACKLOG · PERFORMANCE). Phones (≤640 px): every bar is
   one line that slides sideways.
-- TABS (owner, Nov 25): Shop Board · Schedule · Stumps · Quick pick · Comms. Backlog moved UNDER Schedule: `ScheduleArea` in
-  DispatchApp = CREW (Schedule.jsx) / BACKLOG (Backlog.jsx) / PERFORMANCE (Performance.jsx); `mts-dispatch-sched-tab`.
-  A stored top tab "backlog" opens Schedule → Backlog.
+- TABS (owner, Dec 1 — the rebuild plan): Shop Board · Schedule · Backlog · Performance · Stumps · Quick pick · Comms. (The
+  Schedule's CREW / BACKLOG / PERFORMANCE sub-tabs are gone; ScheduleArea removed.) PLAN AGREED Dec 1: SingleOps stays the
+  calendar (no API; owner uploads exports); the app = people/equipment/crews (Shop Board) + finding the right jobs for each
+  crew (tags first) + planning ahead on the week board, which the owner then types into SingleOps; uploads drop done jobs.
+  Phase 1 (done): job card, client search, notes. Phase 2: "Find work" (anchor job, then fill the day; near-fits by tag;
+  lands on the week board; Copy for SingleOps). Phase 3: editable Tag → equipment rules, Health (late counts/trend).
 - PERFORMANCE (`Performance.jsx`): promise (Backlog weeks) vs start, in Mon–Fri work weeks from Converted to Active; on time =
   started within promise → promise + 2; 99, seasonal (08 tags) and NO Backlog entry (blank, 0 or under 1) left out; stump visits optional. Data = `backlog.history`
   { ref: { name, town, activeAt, start, done, promised, rep, hrs, stumps, seasonal } } built by `visitHistory` from EVERY row
@@ -267,6 +270,18 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   ANY/ALL); active filters as × chips + Clear all + "X of Y jobs"; filter kept per device (`mts-sched-filter`).
   Schedule: `candidates` (placed/scheduled/Purgatory/season/fit rules) → `passFilter` → sort (oldest, past promise,
   biggest, smallest, town, zone, nearest to a crew); Emergency/Priority always first. Job rows lead with the age ("329d").
+- JOB CARD (owner, Dec 1; `src/dispatch/JobSheet.jsx`, opened from anywhere with `openJobCard(ref)` in `jobNotes.js`;
+  DispatchApp hosts it): SingleOps facts (address → Maps, phones → tel:, email, rep, price, tags, hours, promise / LandLine,
+  SingleOps calendar date soStart–soStop + assignee, Purgatory) + app-kept fields: WHEN IT CAN BE DONE (not before / done by /
+  only on weekdays), HOW TO LET THE CLIENT KNOW, NOTES (running list, who + when, removable) — server `mts-dispatch`
+  `jobs/notes` via `/api/dispatch/jobnotes` (strong read; uploads never touch it); `useJobNotes()` shared + 30 s refresh.
+  SingleOps Internal Notes and Crew Notes are fold-away sections (import keeps them apart: `soInternal` / `soCrew` from the
+  line-item export, carried over on visit-only uploads; older uploads fall back to the combined `notes`). Date limits are
+  scheduling problems: `withDates` in Schedule adds `dates` (dateIssues) to checks → red outline / "won't fit" / "📅 not
+  before Dec 10" on the bar; job rows show 📅 / 🔔 notify / 📝 n badges and an ⓘ card button. Open it from the Schedule
+  list (ⓘ), week-board action strip ("Job card"), Backlog cards and "Someone calling?".
+- CLIENT SEARCH (`src/dispatch/ClientSearch.jsx`) in the Dispatch bar on every tab (dispatch/admin users; Ctrl+K): name,
+  phone in any format (digits), street, town, job # → job card. Loads the backlog only once typing starts.
 - TAGS ARE THE BASIS OF SCHEDULING (owner, Dec 1: "that filtering process for tags is critical … MUST be perfect").
   One spelling per tag: `normTag` / `normTags` in backlogModel (trim, single spaces, CAPITALS, deduped) applied in `enrich`
   — SingleOps mixes case ("07 Extra Notice", "07 SCHEDULE (Date)"), which split filters and made the TagStrip ☎ miss 23

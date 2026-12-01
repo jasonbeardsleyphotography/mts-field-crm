@@ -8,6 +8,7 @@ import { fmtH, useHoursUnit, dayOsh } from "./hours";
 import JobFilter, { emptyFilter, passFilter, cleanFilter } from "./JobFilter.jsx";
 import WeekBoard from "./WeekBoard.jsx";
 import SoCheck from "./SoCheck.jsx";
+import { useJobNotes, dateIssues, noteBadges, openJobCard } from "./jobNotes";
 import { PauseForm, promiseText, PurgatoryModal, CheckBackBanner } from "./Backlog.jsx";
 import { useJobPoints, loadMaps } from "./BacklogMap.jsx";
 import { shopGet, shopDays, shopPatch, shopSchedRange, stampNow, shopSettings, saveYard } from "./shop/shopApi";
@@ -176,6 +177,9 @@ function ScheduleMap({ jobs, points, assign, crewColor, selected, onPick, yardOf
 }
 
 /* Red: the crew can't do it as set up. Amber: call about it. Grey: what to load. */
+/* date limits from the job card (not before / done by / weekdays) count as problems on that day */
+const withDates = (r, n, iso) => { const dates = dateIssues(n, iso); return dates.length ? { ...r, dates, problems: r.problems + dates.length } : r; };
+
 function JobChecks({ r }) {
   if (!r || (!r.problems && !r.calls.length && !r.gear.length && !(r.prefer || []).length)) return null;
   const chip = (bg, fg) => ({ display: "inline-block", fontSize: 10.5, padding: "1px 6px", borderRadius: 2, background: bg, color: fg, marginRight: 4, marginTop: 3 });
@@ -183,6 +187,7 @@ function JobChecks({ r }) {
     <div>
       {r.missing.map((m, i) => <span key={i} style={chip("rgba(217,59,43,.18)", "#ff9a8f")} title={m.why}>needs {m.label}{m.why !== "not on this crew" ? ` · ${m.why}` : ""}</span>)}
       {r.short && <span style={chip("rgba(217,59,43,.18)", "#ff9a8f")}>{r.short.need}-person job · crew has {r.short.have}</span>}
+      {(r.dates || []).map((t, i) => <span key={`d${i}`} style={chip("rgba(217,59,43,.18)", "#ff9a8f")} title="Date limit on the job card">📅 {t}</span>)}
       {(r.prefer || []).map((t, i) => <span key={`p${i}`} style={chip("rgba(229,161,0,.16)", "#f0c050")}>{t}</span>)}
       {r.calls.length > 0 && <span style={chip("rgba(229,161,0,.16)", "#f0c050")} title={r.calls.join("\n")}>📞 Confirm with client: {r.calls.map((t) => t.split(" — ")[0]).join(" · ")}</span>}
       {r.gear.length > 0 && <span style={chip("#2a333a", "#98A3AB")}>load: {r.gear.join(", ")}</span>}
@@ -515,6 +520,7 @@ export default function Schedule({ me }) {
   const setFilt = (f) => { setFiltS(f); try { localStorage.setItem("mts-sched-filter", JSON.stringify(f)); } catch {} };
   const [trayOpen, setTrayOpen] = useState(true);
   const [pending, setPending] = useState(() => new Set());
+  const jnotes = useJobNotes();
   const [undos, setUndos] = useState([]);
   const [undoBusy, setUndoBusy] = useState(false);
   const undoGroup = useRef(null);
@@ -590,10 +596,10 @@ export default function Schedule({ me }) {
     Object.entries(byCrewRaw(assign)).forEach(([crewId, list]) => {
       const c = board.crews.find((x) => x.id === crewId); if (!c) return;
       const on = (c.people || []).filter((id) => board.core.people[id] && !board.core.people[id].del && !board.off.has(id)).length;
-      list.forEach((x) => { out[x.ref] = checkJob(jobBy[x.ref]?.tags || x.tags, c, board.core.assets, on); });
+      list.forEach((x) => { out[x.ref] = withDates(checkJob(jobBy[x.ref]?.tags || x.tags, c, board.core.assets, on), jnotes[x.ref], iso); });
     });
     return out;
-  }, [board, assign, jobBy]);
+  }, [board, assign, jobBy, jnotes, iso]);
   // Older entries saved before tags were stored: add them once, so the Shop Board can check them too.
   useEffect(() => {
     if (!board || !jobs.length) return;
@@ -619,8 +625,8 @@ export default function Schedule({ me }) {
   const checksFor = useCallback((d, c, x) => {
     const b = boards[d]; if (!b) return null;
     const on = (c.people || []).filter((id) => b.core.people[id] && !b.core.people[id].del && !b.off.has(id)).length;
-    return checkJob(jobBy[x.ref]?.tags || x.tags, c, b.core.assets, on);
-  }, [boards, jobBy]);
+    return withDates(checkJob(jobBy[x.ref]?.tags || x.tags, c, b.core.assets, on), jnotes[x.ref], d);
+  }, [boards, jobBy, jnotes]);
 
   const isoRef = useRef(iso); isoRef.current = iso;
   const assignRef = useRef(assign); assignRef.current = assign;
@@ -939,9 +945,17 @@ export default function Schedule({ me }) {
                     {plannedOn[j.ref] ? ` · planned ${plannedOn[j.ref]}` : ""}{distTo[j.ref] != null ? ` · ${miles(distTo[j.ref])}` : ""}
                   </div>
                   <TagStrip tags={j.tags} />
+                  {(noteBadges(jnotes[j.ref]).length > 0 || jnotes[j.ref]?.entries?.length > 0 || jnotes[j.ref]?.notify) && (
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 3 }}>
+                      {noteBadges(jnotes[j.ref]).map((b) => <span key={b} style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 2, background: "rgba(229,161,0,.16)", color: "#f0c050" }}>📅 {b}</span>)}
+                      {jnotes[j.ref]?.notify && <span title={jnotes[j.ref].notify} style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 2, background: "rgba(58,141,216,.16)", color: "#9cc4e4" }}>🔔 notify</span>}
+                      {jnotes[j.ref]?.entries?.length > 0 && <span title={jnotes[j.ref].entries[jnotes[j.ref].entries.length - 1].text} style={{ fontSize: 10.5, padding: "0 6px", borderRadius: 2, background: "#2b343a", color: "#cfd6db" }}>📝 {jnotes[j.ref].entries.length}</span>}
+                    </div>
+                  )}
                 </span>
                 <JobHours j={j} size={13} />
                 {selected === j.ref && <span style={{ display: "flex", flexDirection: "column", gap: 3 }} onClick={(e) => e.stopPropagation()}>
+                  <button className="btn" style={{ padding: "1px 6px" }} title="Open the job card" onClick={() => openJobCard(j.ref)}>ⓘ</button>
                   <button className="btn" style={{ padding: "1px 6px", borderColor: "#B388FF" }} title={j.paused ? "In Purgatory — edit" : "Purgatory — can't be scheduled yet"}
                           onClick={() => setPurgJob(j)}>⏸</button>
                   <button className="btn" style={{ padding: "1px 6px" }} data-danger="1" title="Delete from the backlog"

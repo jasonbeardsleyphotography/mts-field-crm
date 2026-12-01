@@ -10,6 +10,9 @@ import QuickPick from "./QuickPick.jsx";
 import Comms from "./Comms.jsx";
 import Stumps from "./Stumps.jsx";
 import Performance from "./Performance.jsx";
+import ClientSearch from "./ClientSearch.jsx";
+import JobSheet from "./JobSheet.jsx";
+import { useJobCardRequests } from "./jobNotes";
 import { useHoursUnit, setHoursUnit } from "./hours";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -20,34 +23,14 @@ import { useHoursUnit, setHoursUnit } from "./hours";
 
 const TABS = [
   { id: "shop", label: "Shop Board", need: "shop" },
-  { id: "schedule", label: "Schedule", need: "dispatch" },        // CREW · BACKLOG · PERFORMANCE inside (owner, Nov 25)
+  { id: "schedule", label: "Schedule", need: "dispatch" },        // the crew planning board (week / day)
+  { id: "backlog", label: "Backlog", need: "dispatch" },          // back on top (owner, Dec 1)
+  { id: "perf", label: "Performance", need: "dispatch" },
   { id: "stumps", label: "Stumps", need: "dispatch" },
   { id: "quick", label: "Quick pick", need: "dispatch" },
   { id: "comms", label: "Comms", need: ["dispatch", "shop"] },     // group texts (owner, Nov 25)
   { id: "admin", label: "Admin", need: "admin", hidden: true },   // opened from the ☰ menu
 ];
-
-/* Schedule's own tabs (owner, Nov 25): CREW = the crew scheduler, BACKLOG = the job manager,
-   PERFORMANCE = promise vs start. A slim second bar like the Shop Board's. */
-const SCHED_TABS = [["crew", "Crew"], ["backlog", "Backlog"], ["perf", "Performance"]];
-function ScheduleArea({ me }) {
-  const [sub, setSub] = useState(() => { try { return localStorage.getItem("mts-dispatch-sched-tab") || "crew"; } catch { return "crew"; } });
-  const pick = (k) => { setSub(k); try { localStorage.setItem("mts-dispatch-sched-tab", k); } catch {} };
-  return (
-    <>
-      <header className="hd slim sub">
-        <div className="hd-in">
-          <div className="tabs" role="tablist">
-            {SCHED_TABS.map(([k, l]) => <button key={k} className="tab st" role="tab" aria-selected={sub === k} onClick={() => pick(k)}>{l}</button>)}
-          </div>
-        </div>
-      </header>
-      {sub === "crew" && <Schedule me={me} />}
-      {sub === "backlog" && <Backlog me={me} />}
-      {sub === "perf" && <Performance me={me} />}
-    </>
-  );
-}
 
 const LINK_ERRORS = {
   link_used_or_unknown: "That sign-in link has already been used (each link works once), or it was mistyped. Ask for a new one.",
@@ -57,13 +40,13 @@ const LINK_ERRORS = {
 
 export default function DispatchApp() {
   const unit = useHoursUnit();
+  const [cardRef, setCardRef] = useJobCardRequests();
   const [me, setMe] = useState(undefined);       // undefined = loading, null = signed out
   const [linkErr, setLinkErr] = useState("");
   const [tab, setTab] = useState(() => {
     if (/(^#|&)admin\b/.test(location.hash)) { history.replaceState(null, "", location.pathname); return "admin"; }
     try {
       const t = localStorage.getItem("mts-dispatch-tab");
-      if (t === "backlog") { localStorage.setItem("mts-dispatch-sched-tab", "backlog"); return "schedule"; }   // Backlog moved under Schedule
       return t && t !== "admin" ? t : "shop";
     } catch { return "shop"; }
   });
@@ -123,6 +106,7 @@ export default function DispatchApp() {
               </button>
             ))}
           </div>
+          {(me.perms.dispatch || me.perms.admin) && <ClientSearch />}
           <div className="spacer" />
           {current && !["shop", "admin", "comms"].includes(current.id) && (
             <div className="tabs" role="group" aria-label="Hours shown as" title="On-site hours (OSH) or sales hours (SH). 1 SH = 0.78 OSH. The workbook's hours are OSH.">
@@ -148,11 +132,14 @@ export default function DispatchApp() {
         </div>
       )}
       {current?.id === "shop" && <ShopBoard user={me} isAdmin={!!me.perms.admin} />}
-      {current?.id === "schedule" && <ScheduleArea me={me} />}
+      {current?.id === "schedule" && <Schedule me={me} />}
+      {current?.id === "backlog" && <Backlog me={me} />}
+      {current?.id === "perf" && <Performance me={me} />}
       {current?.id === "stumps" && <Stumps me={me} />}
       {current?.id === "quick" && <QuickPick me={me} />}
       {current?.id === "comms" && <Comms me={me} />}
       {current?.id === "admin" && <Admin me={me} />}
+      {cardRef && <JobSheet jobRef={cardRef} onClose={() => setCardRef(null)} />}
       <AppMenu me={me} current="dispatch" onAdmin={() => pick("admin")} onSignOut={signOut}
                buttonStyle={current?.id === "quick" ? { left: "auto", right: 12, bottom: "calc(40% + 16px)", width: 42, height: 42 } : undefined} />
     </div>

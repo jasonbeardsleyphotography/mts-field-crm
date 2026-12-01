@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { C } from "./theme";
 import { fmtH, dayOsh } from "./hours";
 import { jobColor, singleOpsJobUrl } from "./backlogModel";
+import { openJobCard } from "./jobNotes";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    WEEK BOARD (owner, Nov 30: "a week long (M–F) calendar view that also shows
@@ -222,7 +223,7 @@ export default function WeekBoard({ days, boards, week, jobBy, entryHrs, crewCol
                       <span className="mono" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{total > 1 ? `${Math.round(s.a.total ?? hrs)} · ${total}d` : (hrs).toFixed(1)}</span>
                     </div>
                     <div style={{ fontSize: 10.5, color: C.inkFaint, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {j?.town || s.a.town}{probs ? <span style={{ color: "#ff8a7a" }}> · ⚠</span> : null}{calls ? <span style={{ color: "#f0c050" }}> · ☎</span> : null}
+                      {j?.town || s.a.town}{probs ? <span style={{ color: "#ff8a7a" }}> · ⚠{(() => { const d = s.ents.map((e) => checksFor(e.d, c, { ref: s.ref, ...e.a })?.dates || []).flat(); return d.length ? ` ${d[0]}` : ""; })()}</span> : null}{calls ? <span style={{ color: "#f0c050" }}> · ☎</span> : null}
                       {rz ? <b style={{ color: "#9cc4e4" }}> → {total + rz} day{total + rz === 1 ? "" : "s"}</b> : null}
                     </div>
                   </div>
@@ -247,6 +248,7 @@ export default function WeekBoard({ days, boards, week, jobBy, entryHrs, crewCol
             <span style={{ flex: 1 }} />
             <button className="btn st" disabled={total < 2} onClick={() => onSetLength(first, s.ref, total - 1)} title="Finished short: drop its last day">−1 day</button>
             <button className="btn st" onClick={() => onSetLength(first, s.ref, total + 1)} title="Went long: add the crew's next work day">+1 day</button>
+            <button className="btn st" data-primary="1" onClick={() => openJobCard(s.ref)}>Job card</button>
             <button className="btn st" onClick={() => onOpenDay(first)}>Open day</button>
             <a className="btn st" href={singleOpsJobUrl(s.ref)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>SingleOps</a>
             <button className="btn st" data-danger="1" onClick={() => { onRemove(first, s.ref); onSelect(null); }}>Take off</button>
