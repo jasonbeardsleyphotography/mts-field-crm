@@ -5,7 +5,7 @@ import JobHours from "./JobHours.jsx";
 import TagPill, { TagRow, TagStrip, TagStripKey } from "./TagPill.jsx";
 import { useBacklog } from "./useBacklog";
 import { fmtH, useHoursUnit, dayOsh } from "./hours";
-import JobFilter, { emptyFilter, passFilter } from "./JobFilter.jsx";
+import JobFilter, { emptyFilter, passFilter, cleanFilter } from "./JobFilter.jsx";
 import WeekBoard from "./WeekBoard.jsx";
 import SoCheck from "./SoCheck.jsx";
 import { PauseForm, promiseText, PurgatoryModal, CheckBackBanner } from "./Backlog.jsx";
@@ -511,7 +511,7 @@ export default function Schedule({ me }) {
   const [purgJob, setPurgJob] = useState(null);      // the Purgatory pop-up
   const [seasonsOn, setSeasonsOn] = useState(() => { try { return JSON.parse(localStorage.getItem("mts-sched-seasons") || "{}"); } catch { return {}; } });
   useEffect(() => { try { localStorage.setItem("mts-sched-seasons", JSON.stringify(seasonsOn)); } catch {} }, [seasonsOn]);
-  const [filt, setFiltS] = useState(() => { try { return { ...emptyFilter(), ...JSON.parse(localStorage.getItem("mts-sched-filter") || "{}") }; } catch { return emptyFilter(); } });
+  const [filt, setFiltS] = useState(() => { try { return cleanFilter(JSON.parse(localStorage.getItem("mts-sched-filter") || "{}")); } catch { return emptyFilter(); } });
   const setFilt = (f) => { setFiltS(f); try { localStorage.setItem("mts-sched-filter", JSON.stringify(f)); } catch {} };
   const [trayOpen, setTrayOpen] = useState(true);
   const [pending, setPending] = useState(() => new Set());

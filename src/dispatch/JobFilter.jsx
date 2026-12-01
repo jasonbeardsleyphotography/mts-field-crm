@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import TagPill from "./TagPill.jsx";
-import { STATUS } from "./backlogModel";
+import { STATUS, normTag } from "./backlogModel";
 import { fmtH, inUnit, toOsh, useHoursUnit } from "./hours";
 import { C } from "./theme";
 
@@ -19,7 +19,21 @@ import { C } from "./theme";
    Filters only choose WHICH jobs show; the sort only orders them.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export const emptyFilter = () => ({ q: "", inc: [], exc: [], any: false, excAll: false, status: [], ageMin: 0, hrsMin: null, hrsMax: null, towns: [], zones: [] });
+// incMode: "group" = either tag of the same kind (02 LIFT or 02 BUCKET), AND every kind picked (… and 03 AVANT) — the default;
+//          "all" = every tag picked; "any" = at least one. missing = jobs without a crew-size or an aerial tag.
+export const emptyFilter = () => ({ q: "", inc: [], exc: [], incMode: "group", excAll: false, status: [], ageMin: 0, hrsMin: null, hrsMax: null, towns: [], zones: [], missing: false });
+/** A saved / older filter in today's shape (tags in one spelling; the old any/all switch). */
+export const cleanFilter = (f) => {
+  const x = { ...emptyFilter(), ...(f || {}) };
+  if (!f?.incMode && f?.any) x.incMode = "any";
+  delete x.any;
+  x.inc = [...new Set(x.inc.map(normTag))]; x.exc = [...new Set(x.exc.map(normTag))];
+  return x;
+};
+/** The kind a tag belongs to: "#" (crew size), "02" aerial, "03" equipment … "other" for tags without a number. */
+export const tagGroup = (t) => (t.startsWith("#") ? "#" : /^\d\d /.test(t) ? t.slice(0, 2) : "other");
+/** Jobs the system can't fully judge: no crew-size tag, or no aerial / climbing tag. */
+export const missingTags = (j) => { const T = j.tags || []; return !T.some((t) => /^#\d PERSON$/.test(t)) || !T.some((t) => t.startsWith("02 ")); };
 const DAY3 = 18.72;                                  // a normal 3-person day in OSH
 export const SIZES = [
   { k: "half", label: "½ day or less", min: null, max: DAY3 / 2 },
@@ -39,6 +53,7 @@ export const QUICK = [
   { k: "old90", label: "Waiting 90+ days", f: { ageMin: 90 } },
   { k: "small", label: "Small (≤ ½ day)", f: { hrsMax: DAY3 / 2 } },
   { k: "big", label: "Big (3+ days)", f: { hrsMin: DAY3 * 3 } },
+  { k: "missing", label: "⚠ Missing tags", f: { missing: true } },
 ];
 
 function hay(j) {
@@ -53,8 +68,18 @@ export function passFilter(j, f, skip) {
   if (skip !== "tags") {
     const T = j.tags || [];
     if (f.exc.length && (f.excAll ? f.exc.every((t) => T.includes(t)) : f.exc.some((t) => T.includes(t)))) return false;
-    if (f.inc.length && !(f.any ? f.inc.some((t) => T.includes(t)) : f.inc.every((t) => T.includes(t)))) return false;
+    if (f.inc.length) {
+      const mode = f.incMode || "group";
+      if (mode === "any" && !f.inc.some((t) => T.includes(t))) return false;
+      if (mode === "all" && !f.inc.every((t) => T.includes(t))) return false;
+      if (mode === "group") {
+        const groups = {};
+        f.inc.forEach((t) => { (groups[tagGroup(t)] = groups[tagGroup(t)] || []).push(t); });
+        if (!Object.values(groups).every((g) => g.some((t) => T.includes(t)))) return false;
+      }
+    }
   }
+  if (skip !== "missing" && f.missing && !missingTags(j)) return false;
   if (skip !== "status" && f.status.length && !f.status.includes(j.status)) return false;
   if (skip !== "age" && f.ageMin && (j.days || 0) < f.ageMin) return false;
   if (skip !== "hrs") {
@@ -66,7 +91,7 @@ export function passFilter(j, f, skip) {
   if (skip !== "zones" && f.zones.length && !f.zones.includes(String(j.zone || "—"))) return false;
   return true;
 }
-export const filterActive = (f) => !!(f.q || f.inc.length || f.exc.length || f.status.length || f.ageMin || f.hrsMin != null || f.hrsMax != null || f.towns.length || f.zones.length);
+export const filterActive = (f) => !!(f.missing || f.q || f.inc.length || f.exc.length || f.status.length || f.ageMin || f.hrsMin != null || f.hrsMax != null || f.towns.length || f.zones.length);
 
 function counts(jobs, f) {
   const pool = (k) => jobs.filter((j) => passFilter(j, f, k));
@@ -141,6 +166,7 @@ export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sort
   // the applied filters as removable chips
   const chips = [];
   if (f.q) chips.push({ k: "q", label: `“${f.q}”`, clear: () => set({ q: "" }) });
+  if (f.missing) chips.push({ k: "missing", label: "Missing tags", color: C.amber, clear: () => set({ missing: false }) });
   f.status.forEach((s) => chips.push({ k: "s" + s, label: STATUS[s]?.label || s, color: STATUS[s]?.color, clear: () => toggle("status", s) }));
   if (f.ageMin) chips.push({ k: "age", label: `Waiting ${f.ageMin}+ days`, clear: () => set({ ageMin: 0 }) });
   if (f.hrsMin != null || f.hrsMax != null) chips.push({ k: "hrs", label: f.hrsMin != null && f.hrsMax != null ? `${fmtH(f.hrsMin, 0)} – ${fmtH(f.hrsMax, 0)}` : f.hrsMin != null ? `${fmtH(f.hrsMin, 0)}+` : `≤ ${fmtH(f.hrsMax, 0)}`, clear: () => set({ hrsMin: null, hrsMax: null }) });
@@ -169,7 +195,7 @@ export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sort
         {QUICK.map((qv) => <Opt key={qv.k} on={quickOn(qv)} label={qv.label} onClick={() => applyQuick(qv)} />)}
         {views.map((v) => (
           <span key={v.name} style={{ display: "inline-flex" }}>
-            <Opt on={false} label={`★ ${v.name}`} onClick={() => { onChange({ ...emptyFilter(), ...v.f }); if (v.sort) onSort(v.sort); }} />
+            <Opt on={false} label={`★ ${v.name}`} onClick={() => { onChange(cleanFilter(v.f)); if (v.sort) onSort(v.sort); }} />
             <button onClick={() => dropView(v.name)} title="Remove this saved view" style={{ fontSize: 11, color: C.inkFaint, padding: "0 4px" }}>✕</button>
           </span>
         ))}
@@ -229,7 +255,16 @@ export default function JobFilter({ jobs, value: f, onChange, sort, onSort, sort
             </div>
             {(f.inc.length > 0 || f.exc.length > 0) && (
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11.5 }}>
-                {f.inc.length > 0 && <span style={{ display: "inline-flex", gap: 5, alignItems: "center", color: "#7fe0a8" }}>INCLUDE {mode(!f.any, (v) => set({ any: !v }), "ANY", "ALL")}</span>}
+                {f.inc.length > 0 && (
+                  <span style={{ display: "inline-flex", gap: 5, alignItems: "center", color: "#7fe0a8", flexWrap: "wrap" }}>INCLUDE
+                    <span style={{ display: "inline-flex", border: "1px solid #3a454d", borderRadius: 3, overflow: "hidden" }}>
+                      {[["group", "BY GROUP"], ["all", "ALL"], ["any", "ANY"]].map(([v, l]) => (
+                        <button key={v} className="st" onClick={() => set({ incMode: v })} style={{ fontSize: 10.5, padding: "2px 7px", background: (f.incMode || "group") === v ? "#3a454d" : "transparent", color: (f.incMode || "group") === v ? "#fff" : "#9aa5ad" }}>{l}</button>
+                      ))}
+                    </span>
+                    <span style={{ color: C.inkFaint, fontSize: 11 }}>{(f.incMode || "group") === "group" ? "either tag of the same kind (LIFT or BUCKET) — and every kind you picked" : (f.incMode === "all" ? "jobs with every tag picked" : "jobs with at least one tag picked")}</span>
+                  </span>
+                )}
                 {f.exc.length > 0 && <span style={{ display: "inline-flex", gap: 5, alignItems: "center", color: "#ff9a8f" }}>EXCLUDE {mode(!!f.excAll, (v) => set({ excAll: v }), "ANY", "ALL")}</span>}
               </div>
             )}

@@ -186,12 +186,19 @@ export const FACETS = {
  * (client can't be done yet, wants to meet again first…). Kept apart from the
  * workbook so a new upload doesn't lose them. A paused job never counts as late.
  */
+/** Tags in one canonical spelling: trimmed, single spaces, CAPITALS, no repeats. */
+export const normTag = (t) => String(t || "").trim().replace(/\s+/g, " ").toUpperCase();
+export const normTags = (tags) => [...new Set((tags || []).map(normTag).filter(Boolean))];
+
 export function enrich(data, paused = {}, today = new Date()) {
   const priority = new Set(Object.values(data.priority || {}).flat());
   const schedBy = {};
   (data.scheduled || []).forEach((s) => { (schedBy[s.ref] = schedBy[s.ref] || []).push(s); });
   const todayIso = today.toISOString().slice(0, 10);
-  const out = data.jobs.map((j) => {
+  const out = data.jobs.map((j0) => {
+    // ONE spelling per tag (owner, Dec 1: "tags are the basis of all scheduling"): SingleOps mixes case
+    // ("07 Extra Notice", "07 SCHEDULE (Date)"), which split filters and missed case-sensitive checks.
+    const j = { ...j0, tags: normTags(j0.tags) };
     const crewTag = j.tags.find((t) => /^#\d PERSON$/.test(t));
     const equip = j.tags.filter((t) => /^0[23] /.test(t) && !/REQUIRED/.test(t)).map(tagShort);
     const season = j.tags.filter((t) => /^08 /.test(t)).map(tagShort);

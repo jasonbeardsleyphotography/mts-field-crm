@@ -1,3 +1,4 @@
+// v143: Tags in one spelling everywhere; tag filter "by group" matching (either of a kind, and every kind); "Missing tags" quick view.
 // v142: Schedule: "SingleOps check" — compares your plan with the last SingleOps upload (done / not done / not entered), one-tap fixes, undoable.
 // v141: Schedule: week board (crews × Mon–Fri, job bars span days, drag edge to change days, tap-to-place) + new job filter (counts, chips, quick and saved views).
 // v140: Equipment: "also counts as" (Bridgette = wood + chip truck) edited per unit and used by the Schedule checks; yard (Brighton/Rush) removed.
@@ -185,7 +186,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v142";
+const CACHE = "mts-field-v143";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

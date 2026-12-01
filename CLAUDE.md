@@ -267,6 +267,14 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   ANY/ALL); active filters as × chips + Clear all + "X of Y jobs"; filter kept per device (`mts-sched-filter`).
   Schedule: `candidates` (placed/scheduled/Purgatory/season/fit rules) → `passFilter` → sort (oldest, past promise,
   biggest, smallest, town, zone, nearest to a crew); Emergency/Priority always first. Job rows lead with the age ("329d").
+- TAGS ARE THE BASIS OF SCHEDULING (owner, Dec 1: "that filtering process for tags is critical … MUST be perfect").
+  One spelling per tag: `normTag` / `normTags` in backlogModel (trim, single spaces, CAPITALS, deduped) applied in `enrich`
+  — SingleOps mixes case ("07 Extra Notice", "07 SCHEDULE (Date)"), which split filters and made the TagStrip ☎ miss 23
+  jobs. crewCheck already compared in capitals. Filters loaded from storage / saved views go through `cleanFilter`.
+  Include matching `incMode`: "group" (DEFAULT — OR within a tag's kind, `tagGroup` = "#", "02", "03" … "other"; AND across
+  kinds: (LIFT or BUCKET) and AVANT), "all", "any"; exclude stays any/all (`excAll`). Quick view "⚠ Missing tags"
+  (`missingTags`: no #N PERSON tag or no 02 aerial tag — 22 jobs in the Nov export) to find jobs to fix in SingleOps.
+  Tested against the export: every mode equals a hand count.
 - SINGLEOPS CHECK (owner, Nov 30; `src/dispatch/SoCheck.jsx`, button in the Schedule toolbar; OFF SWITCH: `ENABLED` at the
   top of that file). A double check, not a planner: the app owns the future plan; crews/foremen are ignored. Compares the
   plan (last 2 weeks + next 4, `loadPlan`) with the last Visit-export upload (`data.asOf` = the upload day; `history.done`,

@@ -74,7 +74,7 @@ const STRIP_COLORS = { crew: "#ff1f8f", aerial: "#33cc33", equip: "#b0703f", sea
 export function TagStrip({ tags }) {
   const T = tags || [];
   // the client-call tags only (owner, Nov 25) — same list as crewCheck's CALLS
-  const calls = T.filter((t) => /^09 (MUST BE HOME|NEIGHBOR PERMISSION|OBSTACLE|APPT\. SCHEDULED|PET WASTE|SHORT)$|^07 (EXTRA NOTICE|SCHEDULE \(DATE\)|SCHEDULE \(DAY\))$/.test(t));
+  const calls = T.filter((t) => /^09 (MUST BE HOME|NEIGHBOR PERMISSION|OBSTACLE|APPT\. SCHEDULED|PET WASTE|SHORT)$|^07 (EXTRA NOTICE|SCHEDULE \(DATE\)|SCHEDULE \(DAY\))$/i.test(t));
   return (
     <div style={{ display: "flex", gap: 6, marginTop: 4, alignItems: "center", minWidth: 0 }} title={T.join(" · ")}>
       {STRIP.map((col) => {
