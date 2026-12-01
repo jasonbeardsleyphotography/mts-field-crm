@@ -1,3 +1,4 @@
+// v151: Field card: attach photos to each proposal line item (📷 beside each row, or in the line item sheet).
 // v150: Field card: proposal blocks (template + its own line items, usual-item recipes), header re-arranged, smaller scope box, video section only when there is video, tags + templates above the site map.
 // v149: Dispatch: Find work on phones (map first, same-day fill-ins, nearest first, near me); Quick pick tab removed; out-of-season jobs no longer offered.
 // v148: Field app: video snapshot — a camera button on the in-app video recorder saves a still to Scope photos (GPS + site-map pin).
@@ -193,7 +194,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v150";
+const CACHE = "mts-field-v151";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

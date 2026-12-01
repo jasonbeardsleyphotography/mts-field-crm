@@ -24,7 +24,7 @@ proposal needs. Build the button only after he shares the final skill (SKILL.md 
 
 **Structured (meant for proposals)**
 - **Proposal blocks (v150)** — each template picked has its own line items (`tpl` on each line item), so the skill
-  knows which items go on which proposal. Template "recipes" pre-fill a template's usual items.
+  knows which items go on which proposal. Template "recipes" pre-fill a template's usual items. Each line item can carry its own photos (v151, `photos` = keys of the card's photos).
 - **Line items** — one row per piece of work: `item` (matched to the real SingleOps catalog, ~450 items),
   `target` (species / plant / area, e.g. "Sugar Maple"), `location` ("Front yard"), `qty`, `notes`.
   Filled by "extract from notes" (AI) or by hand.

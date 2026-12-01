@@ -112,7 +112,11 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   "✨ From my notes" per block = extractLineItems(tpl) (Gemini via /api/ai), suggestions carry `tpl`, ✓ / ✕ / Add all.
   TEMPLATE RECIPES (`src/templateRecipes.js`): a template's usual items, saved with "★ Save these as …'s usual items", auto-added
   as blank rows when that template is picked; localStorage `mts-tpl-recipes` + Drive "template-recipes.json" (merged newest per
-  template; Drive writes wait for the account gate via driveReq). Phase two (owner): assign photos to each line item.
+  template; Drive writes wait for the account gate via driveReq).
+  PHOTOS PER LINE ITEM (phase two, v151): `lineItem.photos = [key]` (key = `pkey(photo)` = id || ts || url, as a string) —
+  the card's scope + add-on photos (`proposalPhotos` in OnsiteWindow). Attach from the 📷 button beside each row (quick picker,
+  big tiles, every tap saved) or the Photos grid in the edit sheet; numbers = order, a yellow dot = already on another line;
+  rows show up to 5 thumbnails. Deleted photos just stop showing (dangling keys are harmless).
 - `jobTags` (SingleOps' 71 tags, colours in `singleOpsCatalog.js`) and `templates` ({ GTC, PHC, LC } → arrays of
   template names; older records may contain "" entries, which are ignored) are saved on each visit record and sync like notes. Template lists live
   in `SINGLEOPS_TEMPLATES`; the two TICK + MOSQUITO templates were filed under PHC (owner may move them to LC).

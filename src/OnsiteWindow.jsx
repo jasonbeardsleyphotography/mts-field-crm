@@ -54,7 +54,7 @@ import { dataUrlToFile, sharePhotoFile, prefersShareSheet, copyPhotoToClipboard 
 import { isSendReady } from "./realwork";
 import { isIphoneVideoReady, runIphoneVideo, fmtCaptured } from "./iphoneVideo";
 import IphoneVideoSetup from "./IphoneVideoSetup";
-import ProposalBlocks from "./ProposalBlocks.jsx";
+import ProposalBlocks, { pkey } from "./ProposalBlocks.jsx";
 import { SINGLEOPS_ITEMS, SINGLEOPS_JOB_TAGS, SINGLEOPS_JOB_TAG_GROUPS, SINGLEOPS_JOB_TAG_COLORS, jobTagColor, SINGLEOPS_TEMPLATES, singleOpsJobUrl } from "./singleOpsCatalog";
 import { IconArrowLeft, IconRefresh, IconCamera, IconImage, IconDownload, IconPen, IconEraser, IconSparkles, IconVideo, IconMail, IconX, IconZap, IconClipboard, IconPhone, IconMessageSquare, IconNavigation, IconCheckCircle, IconSend, IconNoSymbol, IconMapPin } from "./icons";
 import { openDirections } from "./openMaps";
@@ -186,6 +186,8 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   const [videoUrls, setVideoUrls] = useState(fd.videoUrls || (fd.videoUrl ? [fd.videoUrl] : []));
   const [audioClips, setAudioClips] = useState(fd.audioClips || []);
   // Scope box: about half its old height when short, and grows to fit what's written (owner, Dec 1).
+  // The card's photos for attaching to proposal line items (ProposalBlocks): key + tile picture + zone.
+  const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "" })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
   const scopeBoxRef = useRef(null);
   useEffect(() => {
     const el = scopeBoxRef.current; if (!el) return;
@@ -2090,7 +2092,7 @@ ${combined}`);
             (ProposalBlocks.jsx), so the proposal skill can read what to build.
             Replaces the old hidden whole-card Line Items panel; items it saved
             show under "Not on a template yet". Above the tags and the site map. */}
-        <ProposalBlocks templates={templates} setTemplates={setTemplates} lineItems={lineItems} setLineItems={setLineItems} token={token}
+        <ProposalBlocks templates={templates} setTemplates={setTemplates} lineItems={lineItems} setLineItems={setLineItems} token={token} photos={proposalPhotos}
           suggestions={suggestedItems} onAccept={acceptSuggestedItem} onAcceptAll={acceptAllSuggested} onDismiss={dismissSuggestedItem}
           onFromNotes={extractLineItems} fromNotesBusy={extractLoading} fromNotesError={extractError ? { key: extractKey, text: extractError } : null} />
 

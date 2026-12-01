@@ -45,7 +45,7 @@ const input = { width: "100%", boxSizing: "border-box", padding: "10px 12px", bo
 const label = { fontSize: 11, fontWeight: 800, color: "#8fa3bb", letterSpacing: 1, textTransform: "uppercase", fontFamily: F, margin: "14px 0 6px" };
 
 /* The bottom sheet for adding / editing one line item. */
-function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose }) {
+function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose, photos = [], elsewhere = {} }) {
   const [it, setIt] = useState(item);
   const [q, setQ] = useState("");
   const [picking, setPicking] = useState(!item.item);
@@ -126,6 +126,11 @@ function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose }) {
         <div style={label}>Note for the proposal</div>
         <textarea value={it.notes || ""} onChange={(e) => set({ notes: e.target.value })} rows={2} placeholder="e.g. over the roof, remove deadwood only, client to move cars" style={{ ...input, resize: "vertical", lineHeight: 1.5 }} />
 
+        {/* PHOTOS */}
+        <div style={label}>Photos for this line {(it.photos || []).length ? `· ${(it.photos || []).filter((k) => photos.some((p) => p.key === k)).length}` : ""}</div>
+        <PhotoGrid photos={photos} selected={(it.photos || []).filter((k) => photos.some((p) => p.key === k))} elsewhere={elsewhere}
+                   onToggle={(k) => set({ photos: toggleIn(it.photos || [], k) })} />
+
         {/* WHICH TEMPLATE */}
         {blocks.length > 0 && <>
           <div style={label}>On which proposal</div>
@@ -146,28 +151,106 @@ function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose }) {
   );
 }
 
-function Row({ it, onOpen, flagged }) {
+/* PHOTOS PER LINE ITEM (owner's phase two): a line item keeps the keys of the card's photos that go with it
+   (`photos: [key]`, key = photo id / ts / url). Tap a photo to add it, tap again to take it off; the number shows
+   the order. A small dot marks photos already on another line. Deleted photos simply stop showing. */
+export const pkey = (p) => { const k = p && (p.id || p.ts || p.url); return k ? String(k) : null; };
+function PhotoGrid({ photos, selected, onToggle, elsewhere = {}, big }) {
+  if (!photos.length) return <div style={{ fontSize: 12.5, color: "#7d8ca3" }}>No photos on this card yet — take some with Camera (or Video's snapshot button), then attach them here.</div>;
+  const size = big ? "calc((100% - 18px) / 3)" : "calc((100% - 18px) / 4)";
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {photos.map((ph) => {
+        const n = selected.indexOf(ph.key);
+        return (
+          <button key={ph.key} data-photo={ph.key} onClick={() => onToggle(ph.key)} aria-pressed={n >= 0}
+                  style={{ position: "relative", width: size, aspectRatio: "1", padding: 0, borderRadius: 9, overflow: "hidden", cursor: "pointer",
+                           border: n >= 0 ? "3px solid #38bdf8" : "1px solid #2a3550", background: "#0a0c14" }}>
+            <img src={ph.src} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", opacity: n >= 0 ? 1 : 0.8 }} />
+            {n >= 0 && <span style={{ position: "absolute", top: 4, right: 4, minWidth: 24, height: 24, borderRadius: 12, background: "#38bdf8", color: "#04121c", fontSize: 13, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{n + 1}</span>}
+            {n < 0 && elsewhere[ph.key] && <span title="Already on another line" style={{ position: "absolute", top: 5, right: 5, width: 10, height: 10, borderRadius: 5, background: "#F6BF26", boxShadow: "0 0 0 2px rgba(0,0,0,.5)" }} />}
+            {ph.zone && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 9.5, fontWeight: 800, color: "#fff", background: "rgba(0,0,0,.6)", borderRadius: 4, padding: "1px 4px", fontFamily: F, letterSpacing: 0.4 }}>{ph.zone.toUpperCase()}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+const toggleIn = (list, k) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
+
+/* Quick photo picker for one line (the 📷 on a row): big tiles, every tap saved at once. */
+function PhotoPicker({ it, photos, elsewhere, onToggle, onClose }) {
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const sel = (it.photos || []).filter((k) => photos.some((p) => p.key === k));
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 400, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div onClick={(e) => e.stopPropagation()} data-photo-picker
+           style={{ width: "100%", maxWidth: 560, maxHeight: "90vh", overflowY: "auto", background: "#0f1320", borderTop: "1px solid #2a3550", borderRadius: "16px 16px 0 0",
+                    padding: "12px 16px", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", fontFamily: F, letterSpacing: 1, textTransform: "uppercase" }}>Photos for this line</div>
+            <div style={{ fontSize: 12.5, color: "#a8b8cc", fontFamily: B, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[it.item, rowText(it)].filter(Boolean).join(" — ")}</div>
+          </div>
+          <button onClick={onClose} style={{ padding: "10px 16px", borderRadius: 10, background: "#10B981", border: "none", color: "#04140d", fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: F, letterSpacing: 1 }}>DONE{sel.length ? ` · ${sel.length}` : ""}</button>
+        </div>
+        <div style={{ fontSize: 12, color: "#8fa3bb", marginBottom: 8, fontFamily: B }}>Tap the photos that go with this line. Tap again to take one off.</div>
+        <PhotoGrid photos={photos} selected={sel} elsewhere={elsewhere} onToggle={onToggle} big />
+      </div>
+    </div>
+  );
+}
+
+function Row({ it, onOpen, flagged, photos = [], onPhotos }) {
+  const attached = (it.photos || []).map((k) => photos.find((p) => p.key === k)).filter(Boolean);
+  return (
+    <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
+      <RowMain it={it} onOpen={onOpen} flagged={flagged} attached={attached} />
+      {onPhotos && (
+        <button onClick={onPhotos} aria-label="Photos for this line" data-li-photos={it.id}
+                style={{ width: 52, flexShrink: 0, borderRadius: 9, cursor: "pointer", background: attached.length ? "rgba(56,189,248,.12)" : "#0e1120",
+                         border: `1px solid ${attached.length ? "rgba(56,189,248,.5)" : "#1f2a44"}`, color: attached.length ? "#9ad8ff" : "#7d8ca3",
+                         display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontFamily: F }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
+          <span style={{ fontSize: 12, fontWeight: 800 }}>{attached.length || "+"}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+function RowMain({ it, onOpen, flagged, attached = [] }) {
   const empty = blankRow(it);
   return (
     <button onClick={onOpen} data-li-row={it.id}
-            style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", padding: "9px 10px", borderRadius: 9, cursor: "pointer",
+            style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, textAlign: "left", padding: "9px 10px", borderRadius: 9, cursor: "pointer",
                      background: "#0e1120", border: `1px solid ${!it.item ? "rgba(246,191,38,.45)" : empty ? "rgba(246,191,38,.3)" : "#1f2a44"}` }}>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: it.item ? "#e6edf6" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
         <span style={{ display: "block", fontSize: 12.5, color: empty ? "#d9b54a" : "#a8b8cc", marginTop: 1 }}>{empty ? "Tap to fill in the tree, where and how many" : rowText(it)}</span>
         {it.notes && <span style={{ display: "block", fontSize: 11.5, color: "#7d8ca3", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.notes}</span>}
         {flagged && <span style={{ display: "block", fontSize: 10.5, color: "#7ec4ff", marginTop: 2 }}>suggested from your notes</span>}
+        {attached.length > 0 && (
+          <span style={{ display: "flex", gap: 4, marginTop: 5 }}>
+            {attached.slice(0, 5).map((ph) => <img key={ph.key} src={ph.src} alt="" loading="lazy" style={{ width: 34, height: 34, borderRadius: 5, objectFit: "cover", border: "1px solid #2a3550" }} />)}
+            {attached.length > 5 && <span style={{ alignSelf: "center", fontSize: 12, color: "#9ad8ff" }}>+{attached.length - 5}</span>}
+          </span>
+        )}
       </span>
       <span style={{ color: "#5d6f8a", fontSize: 18, flexShrink: 0 }}>›</span>
     </button>
   );
 }
 
-export default function ProposalBlocks({ templates, setTemplates, lineItems, setLineItems, token,
+export default function ProposalBlocks({ templates, setTemplates, lineItems, setLineItems, token, photos = [],
                                          suggestions = [], onAccept, onAcceptAll, onDismiss, onFromNotes, fromNotesBusy, fromNotesError }) {
   const recipes = useTemplateRecipes(token);
   const [sheet, setSheet] = useState(null);           // { item, isNew }
   const [confirmRemove, setConfirmRemove] = useState(null);
+  const [picker, setPicker] = useState(null);         // line id whose photos are being picked
+  // photo key → how many lines use it (for the "already on another line" dot)
+  const usedBy = useMemo(() => { const m = {}; lineItems.forEach((li) => (li.photos || []).forEach((k) => { (m[k] = m[k] || new Set()).add(li.id); })); return m; }, [lineItems]);
+  const elsewhereFor = (id) => Object.fromEntries(Object.entries(usedBy).filter(([, ids]) => [...ids].some((x) => x !== id)).map(([k]) => [k, true]));
+  const togglePhoto = (id, k) => setLineItems((prev) => prev.map((x) => (x.id === id ? { ...x, photos: toggleIn(x.photos || [], k) } : x)));
   const [note, setNote] = useState("");
   const blocks = useMemo(() => Object.keys(SINGLEOPS_TEMPLATES).flatMap((cat) => (templates[cat] || []).filter(Boolean).map((n) => tplKey(cat, n))), [templates]);
   const byTpl = useMemo(() => {
@@ -228,7 +311,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
         </div>
         <div style={{ padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
           {!key && <div style={{ fontSize: 12, color: "#c9a94a", padding: "0 2px" }}>Saved on this card before templates had their own items. Tap one and choose which proposal it goes on.</div>}
-          {rows.map((it) => <Row key={it.id} it={it} onOpen={() => setSheet({ item: it, isNew: false })} />)}
+          {rows.map((it) => <Row key={it.id} it={it} photos={photos} onPhotos={() => setPicker(it.id)} onOpen={() => setSheet({ item: it, isNew: false })} />)}
           {key && !rows.length && !sugg.length && (
             <div style={{ fontSize: 12, color: "#7d8ca3", padding: "2px" }}>{usual.length ? "No items." : "No items yet. Add this template's line items — then tap ★ Save as usual items so next time they're added for you."}</div>
           )}
@@ -289,7 +372,12 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       {/* portal: the card's scroll body is transformed (swipe), which would trap a fixed sheet inside it, under the bars */}
       {sheet && createPortal(
         <LineItemSheet item={sheet.item} blocks={blocks} usual={recipes[tplName(sheet.item.tpl)]?.items || []}
+                       photos={photos} elsewhere={elsewhereFor(sheet.item.id)}
                        onSave={save} onDelete={sheet.isNew ? null : () => remove(sheet.item.id)} onClose={() => setSheet(null)} />, document.body
+      )}
+      {picker && lineItems.some((x) => x.id === picker) && createPortal(
+        <PhotoPicker it={lineItems.find((x) => x.id === picker)} photos={photos} elsewhere={elsewhereFor(picker)}
+                     onToggle={(k) => togglePhoto(picker, k)} onClose={() => setPicker(null)} />, document.body
       )}
     </div>
   );
