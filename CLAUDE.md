@@ -94,6 +94,14 @@ Proposal hand-off for his own Claude-in-the-browser skill (it builds SingleOps p
 SingleOps unattended). Plan + what the card holds + gaps: `docs/build-list-prep.md`. The owner is refining the skill first;
 build the button, the card fields and the Build List page only once he shares the final SKILL.md.
 
+## Card bottom bar (owner, Dec 1 — v152)
+DONE (left, 70%) + SKIP RW (right, 30%); Call / Text / Directions were REMOVED from the bar (owner's choice; the header phone
+is tap-to-call). SKIP RW shows only where Done leads to RealWork (`sendToRealWorkOnDone` = route task on a phone):
+`handleDone({ skipRW: true })` skips the clipboard copy and calls `onDone({ skipRW: true })`; App's markDone then skips the
+RealWork hand-off and shows the next-stop card. Pipeline / laptop: DONE fills the bar. Performance check (morning simulation,
+4x CPU, 1,400 visits, 3,000 contacts) before vs after v150–v152: card open 817 → 754 ms, shutter ~160 ms both, long tasks
+44 / 6.6 s vs 43 / 6.6 s — no change. The scope box re-measures only when its text changes (stable callback ref).
+
 ## Phone vs computer
 `src/device.js` `isPhoneLike()` = primary pointer is coarse. Phone-only steps (RealWork hand-off after Done, its
 clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even one with a touchscreen.
