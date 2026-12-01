@@ -6,7 +6,6 @@ import Backlog from "./Backlog.jsx";
 import AppMenu from "./AppMenu.jsx";
 import ShopBoard from "./shop/ShopBoard.jsx";
 import Schedule from "./Schedule.jsx";
-import QuickPick from "./QuickPick.jsx";
 import Comms from "./Comms.jsx";
 import Stumps from "./Stumps.jsx";
 import Performance from "./Performance.jsx";
@@ -30,7 +29,6 @@ const TABS = [
   { id: "perf", label: "Performance", need: "dispatch" },
   { id: "health", label: "Health", need: "dispatch" },          // late counts, trend, where late work is stuck (phase 3)
   { id: "stumps", label: "Stumps", need: "dispatch" },
-  { id: "quick", label: "Quick pick", need: "dispatch" },
   { id: "comms", label: "Comms", need: ["dispatch", "shop"] },     // group texts (owner, Nov 25)
   { id: "admin", label: "Admin", need: "admin", hidden: true },   // opened from the ☰ menu
 ];
@@ -50,7 +48,7 @@ export default function DispatchApp() {
     if (/(^#|&)admin\b/.test(location.hash)) { history.replaceState(null, "", location.pathname); return "admin"; }
     try {
       const t = localStorage.getItem("mts-dispatch-tab");
-      return t && t !== "admin" ? t : "shop";
+      return t === "quick" ? "schedule" : t && t !== "admin" ? t : "shop";     // Quick pick → Find work (Dec 1)
     } catch { return "shop"; }
   });
 
@@ -142,12 +140,10 @@ export default function DispatchApp() {
       {current?.id === "perf" && <Performance me={me} />}
       {current?.id === "health" && <Health />}
       {current?.id === "stumps" && <Stumps me={me} />}
-      {current?.id === "quick" && <QuickPick me={me} />}
       {current?.id === "comms" && <Comms me={me} />}
       {current?.id === "admin" && <Admin me={me} />}
       {cardRef && <JobSheet jobRef={cardRef} onClose={() => setCardRef(null)} />}
-      <AppMenu me={me} current="dispatch" onAdmin={() => pick("admin")} onSignOut={signOut}
-               buttonStyle={current?.id === "quick" ? { left: "auto", right: 12, bottom: "calc(40% + 16px)", width: 42, height: 42 } : undefined} />
+      <AppMenu me={me} current="dispatch" onAdmin={() => pick("admin")} onSignOut={signOut} />
     </div>
   );
 }

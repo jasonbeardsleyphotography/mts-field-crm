@@ -9,6 +9,7 @@ import JobFilter, { emptyFilter, passFilter, cleanFilter } from "./JobFilter.jsx
 import WeekBoard from "./WeekBoard.jsx";
 import SoCheck from "./SoCheck.jsx";
 import FindWork from "./FindWork.jsx";
+import FindWorkPhone from "./FindWorkPhone.jsx";
 import { useJobNotes, dateIssues, noteBadges, openJobCard } from "./jobNotes";
 import { PauseForm, promiseText, PurgatoryModal, CheckBackBanner } from "./Backlog.jsx";
 import { useJobPoints, loadMaps } from "./BacklogMap.jsx";
@@ -508,6 +509,13 @@ export default function Schedule({ me }) {
   const undoGroup = useRef(null);
   const [fitCrew, setFitCrew] = useState(null);      // crew id: list only jobs that crew can do
   const [rulesOpen, setRulesOpen] = useState(false);
+  // PHONES (owner, Dec 1): Find work becomes the map-first same-day screen (FindWorkPhone; replaced Quick pick)
+  const [phone, setPhone] = useState(() => { try { return window.matchMedia("(max-width: 700px)").matches; } catch { return false; } });
+  useEffect(() => {
+    let mq; try { mq = window.matchMedia("(max-width: 700px)"); } catch { return; }
+    const f = () => setPhone(mq.matches); mq.addEventListener?.("change", f);
+    return () => mq.removeEventListener?.("change", f);
+  }, []);
   const { version: rulesV } = useTagRules();          // re-check jobs vs crews when the rules change
   const [pausing, setPausing] = useState(false);
   const [board, setBoard] = useState(null);          // { core, crews, from }
@@ -847,6 +855,9 @@ export default function Schedule({ me }) {
   const wkStart = weekStartOf(new Date(iso + "T12:00:00"));
   const sel = selected && jobBy[selected];
   const today = isoOf(new Date());
+  const nextDays = [today];                                   // phone Find work: today + the next work days
+  while (nextDays.length < 6) nextDays.push(nextWorkday(nextDays[nextDays.length - 1]));
+  if (!nextDays.includes(iso)) { nextDays.push(iso); nextDays.sort(); }
 
   return (
     <div className="wrap" style={{ maxWidth: 2000, paddingBottom: 12 }}>
@@ -899,7 +910,12 @@ export default function Schedule({ me }) {
           each scrolling on its own inside the screen — the page itself doesn't grow, so the list and every
           crew stay reachable while dragging. The crew chips across the top of the right side are always
           there as drop targets (and tap targets for a picked job). ═══ */}
-      {mode === "find" ? (
+      {mode === "find" && phone ? (
+        <FindWorkPhone iso={iso} setIso={setIso} today={today} nextDays={nextDays} board={board} assign={assign} byCrew={byCrew}
+                       candidates={candidates} filt={filt} setFilt={setFilt} jobBy={jobBy} points={points} jnotes={jnotes} entryHrs={entryHrs} crewColor={crewColor}
+                       peopleOn={peopleOn} addToDay={addToDay} removeFrom={removeFrom} undo={undo} undoLabel={undos.length ? undos[undos.length - 1].label : null}
+                       shop={shop} onFullSchedule={() => setMode("week")} />
+      ) : mode === "find" ? (
         <FindWork iso={iso} weekDays={weekDays} setIso={setIso} today={today} board={board} boards={boards} week={week} assign={assign} byCrew={byCrew}
                   candidates={candidates} filt={filt} setFilt={setFilt} jobBy={jobBy} points={points} jnotes={jnotes} entryHrs={entryHrs} crewColor={crewColor}
                   peopleOn={peopleOn} checks={checks} addToDay={addToDay} removeFrom={removeFrom} shop={shop} MapView={ScheduleMap} JobChecks={JobChecks} />

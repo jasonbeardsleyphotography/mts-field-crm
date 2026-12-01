@@ -222,7 +222,7 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
 - TITLE BARS (owner picked look B, Nov 25): compact Dispatch bar (`.hd.compact`, no subtitle/stripes) + slim second bars
   (`.hd.slim`: the Shop Board's tabs/Live/Day sheet; Schedule's CREW · BACKLOG · PERFORMANCE). Phones (≤640 px): every bar is
   one line that slides sideways.
-- TABS (owner, Dec 1 — the rebuild plan): Shop Board · Schedule · Backlog · Performance · Health · Stumps · Quick pick · Comms. (The
+- TABS (owner, Dec 1 — the rebuild plan): Shop Board · Schedule · Backlog · Performance · Health · Stumps · Comms (Quick pick REMOVED v149 — Find work on phones replaces it; a stored "quick" tab opens Schedule). (The
   Schedule's CREW / BACKLOG / PERFORMANCE sub-tabs are gone; ScheduleArea removed.) PLAN AGREED Dec 1: SingleOps stays the
   calendar (no API; owner uploads exports); the app = people/equipment/crews (Shop Board) + finding the right jobs for each
   crew (tags first) + planning ahead on the week board, which the owner then types into SingleOps; uploads drop done jobs.
@@ -238,6 +238,15 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   load, crewTags, the day's jobs with ✕), "Almost fits — one thing missing" chips grouped by the missing machine / crew size /
   date limit (`holdUp`; 2+ problems are only counted), map (stops + top 40), "⧉ Copy <crew> for SingleOps" / "Copy the whole
   day" (`singleOpsText`: day, crew (foreman) — people, "n. #ref Name · address · hours (day k of n)").
+- FIND WORK ON PHONES (owner, Dec 1: "same-day fill-ins", picked MAP FIRST; v149; `src/dispatch/FindWorkPhone.jsx`): Schedule in
+  find mode at ≤700 px wide renders this fixed full-screen view under the Dispatch bar instead of the bench (Schedule's toolbar is
+  covered; "Week ▸" switches mode). Top panel (foldable): crew chips (hours left), day chips (Today, Tomorrow, next work days —
+  `nextDays` in Schedule), Near crew / Near me (one GPS reading, never sent), Tags & filters (JobFilter), ↶ Undo. Map = top 40
+  fits + the crew's numbered stops + shop ★ + you. Bottom sheet tabs: "N fit" (Emergency/Priority first, then fits the hours
+  left, then NEAREST — to its stops that day, else the shop, or to you; "+ Add" = Schedule's addToDay, undoable) · "Day (n)"
+  (its jobs, ✕, Copy for SingleOps) · "Almost n" (holdUp groups). The ☰ button moves up the right side while it shows
+  (body class `fw-phone-on` + `[data-appmenu]`). Jobs WAITING FOR THEIR SEASON are never offered (holdUp → "Waiting for its
+  season" group) on phone or computer. Untested on a real iPhone at ship time.
 - TAG RULES, EDITABLE (phase 3, v146): Schedule → "Tag → equipment" opens `TagRulesSheet.jsx`: every ruled tag (built-in NEEDS +
   CREW_AERIAL + the owner's) with its backlog count and "Change…": Built-in rule / No machine needed (any crew; an 02 aerial tag
   then counts as a way up like CLIMBING) / Any one of these units (picked from the fleet, own name). Equipment tags (02/03) on
@@ -406,7 +415,7 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   Aerial tags are ALTERNATIVES (BUCKET, LIFT, and CLIMBING / CLIMBABLE / GROUND, which need no machine — every foreman
   climbs) unless the job also has 02 REQUIRED: then every aerial machine tagged is needed. LIFT TALL! always needs the
   100HD. 03 AVANT_BIG = the Avant 755i. "Tag → equipment" button shows the rules (TAG_RULES / UNMAPPED_TAGS in crewCheck).
-- Quick pick (`QuickPick.jsx`, phone-first): full-screen map; pick crew (today's Shop Board), hour range in the viewer's
+- (REMOVED v149, replaced by Find work on phones) Quick pick (`QuickPick.jsx`, phone-first): full-screen map; pick crew (today's Shop Board), hour range in the viewer's
   unit, fits crew, tags; nearest first from the crew's last stop today (else its yard) or "near me" (one-shot GPS, never
   sent); "+ Add to <crew> today" writes sched.<today> like the Schedule.
 - Backlog "📞 Someone calling?" lookup (name / street / phone / job #) → big card: WHERE IT LANDS (`landing` in

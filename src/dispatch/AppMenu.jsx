@@ -23,7 +23,7 @@ export default function AppMenu({ me, current, onAdmin, onSignOut, buttonStyle }
 
   return (
     <>
-      <button onClick={() => setOpen(true)} aria-label="Menu" title="Menu"
+      <button data-appmenu onClick={() => setOpen(true)} aria-label="Menu" title="Menu"
         style={{ position: "fixed", left: 12, bottom: "max(12px, env(safe-area-inset-bottom))", zIndex: 1300, width: 48, height: 48,
                  borderRadius: 12, background: "#1a2035", border: "1px solid #2a3550", boxShadow: "0 2px 10px rgba(0,0,0,.45)",
                  display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", ...buttonStyle }}>

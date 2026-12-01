@@ -57,7 +57,9 @@ export function urgencyOf(j, note, iso) {
 }
 
 /** The one thing holding a job back from this crew on this day (null = fits; "many" = more than one). */
-function holdUp(r, dates) {
+export function holdUp(r, dates, j) {
+  // out of its season window = can't be done now, however well it fits (it would otherwise rank high when it's close by)
+  if (j?.status === "season") return { key: "s:season", label: "Waiting for its season", why: j.dueText || "its season hasn't opened" };
   const n = r.missing.length + (r.short ? 1 : 0) + dates.length;
   if (!n) return null;
   if (n > 1) return "many";
@@ -155,7 +157,7 @@ export default function FindWork({ iso, weekDays, setIso, today, board, boards, 
       const r = checkJob(j.tags, crew, board.core.assets, on);
       const dates = dateIssues(jnotes[j.ref], iso).filter((t) => !t.startsWith("was due"));   // overdue ones still fit — they're urgent
       const u = urgencyOf(j, jnotes[j.ref], iso);
-      const h = holdUp(r, dates);
+      const h = holdUp(r, dates, j);
       let dist = null, from = null;
       stops.forEach((s) => { const p = points[j.ref]; if (!p) return; const d = kmTo(p, s.p); if (dist == null || d < dist) { dist = d; from = s.x; } });
       const item = { j, u, r, dist, from, shopKm: shop && points[j.ref] ? kmTo(points[j.ref], shop) : null };
