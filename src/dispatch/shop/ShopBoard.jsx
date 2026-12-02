@@ -1158,15 +1158,28 @@ const textW = (t, bold) => {
   } catch { return t.length * 8.2; }
 };
 const plateW = (p, off) => Math.ceil(9 + 22 + 4 + textW(`${p.foreman ? "★ " : ""}${p.d || p.name || ""}`, p.foreman) + (off ? 34 : 0) + (p.foreman ? 4 : 0));
+/** Where a crew column sits in the standard line-up: 0 aerial, 1 chip, 2 other (Avant, grinder, pickups…), 3 wood. */
+function lineupRank(members) {
+  const fams = members.map((m) => m && m.fam);
+  if (fams.includes("AERIAL")) return 0;
+  if (fams.includes("CHIP") || fams.includes("CHIPPER")) return 1;
+  if (fams.includes("WOOD")) return 3;
+  return 2;
+}
 function layoutBox(crew, i, core, hitch, anchors, offOf = () => null, vw = CW) {
   const a = anchors[crew.id] || { x: i * 10, y: 0 };
   const ppl = (crew.people || []).map((id) => core.people[id]).filter((p) => p && !p.del)
     .sort((x, y) => (y.foreman ? 1 : 0) - (x.foreman ? 1 : 0));          // foremen first
-  const loads = loadsOf(crew, core.assets).map((l) => ({ ...l, d: hDims(l.members) }));
+  // STANDARD LINE-UP (owner, Dec 1) — display only, the saved column order is never changed:
+  // aerial-lift setups first, chip trucks / chippers next, wood trucks last, the rest in between.
+  // `ci` = the column's real index, so drop slots still point at the right saved column.
+  const loads = loadsOf(crew, core.assets).map((l, ci) => ({ ...l, ci, d: hDims(l.members), rank: lineupRank(l.members) }))
+    .sort((a, b) => a.rank - b.rank || a.ci - b.ci);
   const w = Math.max(480, vw - 32);
-  // the crew's people ride in its title bar (owner, Nov 24), after the name / ✎ Edit / operation
-  const HP = Math.round(16 + 12 + textW(crew.name || "", true) * 1.05 + 62 + 48 + 14);
-  const pRight = w - 130;                                    // room for the counts / warnings on the right
+  // the crew's people ride in its title bar (owner, Nov 24), right after the name; the operation and
+  // ✎ Edit sit at the far right with the counts (owner, Dec 1)
+  const HP = Math.round(16 + 12 + textW(crew.name || "", true) * 1.05 + 14);
+  const pRight = w - 250;                                    // room for counts / warnings / operation / ✎ Edit
   const pSlots = [];
   let px = HP, py = 0;
   ppl.forEach((p) => {
@@ -1184,7 +1197,7 @@ function layoutBox(crew, i, core, hitch, anchors, offOf = () => null, vw = CW) {
   [...loads, null].forEach((l) => {
     const cw = l ? l.d.w + LOOK().gap : 70, ch = l ? l.d.h + 12 : 56;
     if (cx > 0 && cx + cw > EW) { rowsOut.push(rowH); cy += rowH + 6; cx = 0; rowH = 0; }
-    cSlots.push({ k, x: x0 + cx, y: headH + BPAD + cy, w: cw, h: ch, l, row: rowsOut.length });
+    cSlots.push({ k: l ? l.ci : k, x: x0 + cx, y: headH + BPAD + cy, w: cw, h: ch, l, row: rowsOut.length });
     cx += cw + 6; rowH = Math.max(rowH, ch); k++;
   });
   rowsOut.push(rowH);
@@ -1368,7 +1381,7 @@ function Zone({ id, accepts, onDrop, paint, registerZone, children, style, class
     });
     return () => registerZone(id, null);
   }, [id, registerZone]);
-  return <div ref={ref} className={className} style={style} onClick={onClick}>{children}</div>;
+  return <div ref={ref} data-zone={id} className={className} style={style} onClick={onClick}>{children}</div>;
 }
 
 /* ============================ STYLES ====================================== */
@@ -1745,16 +1758,37 @@ const CSS = scopeCss(`
 .wkpick { background:${C.bg}; color:var(--ink); border:1px solid var(--edge); border-radius:2px;
           padding:6px 8px; font-size:11px; letter-spacing:.06em; font-family:'Barlow Condensed',sans-serif;
           text-transform:uppercase; max-width:158px; }
-.cal { display:flex; align-items:center; justify-content:center; gap:5px; padding:5px 16px;
-       flex-wrap:wrap; border-bottom:1px solid ${C.edgeSoft}; }
-.calday { display:flex; align-items:baseline; gap:5px; min-width:0;
-          padding:4px 9px; border:1px solid var(--edge); border-radius:3px; color:var(--dim); }
-.calday em { font-style:normal; font-size:9px; letter-spacing:.1em; }
-.calday b { font-weight:500; font-size:13px; line-height:1; font-family:'IBM Plex Mono',monospace; }
-.calday i { width:4px; height:4px; border-radius:50%; background:transparent; align-self:center; }
+.cal { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:10px; padding:8px 16px;
+       border-bottom:1px solid ${C.edgeSoft}; }
+.cal-l, .cal-r { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.cal-l { justify-self:start; }
+.cal-r { justify-self:end; justify-content:flex-end; }
+.cal-c { display:flex; align-items:stretch; gap:6px; }
+.calday { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; min-width:62px;
+          padding:5px 10px 4px; border:1px solid #3a454d; border-radius:8px; color:#c3ccd2; background:${C.panel}; cursor:pointer; }
+.calday:hover { border-color:#6b7880; color:var(--ink); }
+.calday em { font-style:normal; font-size:11px; letter-spacing:.12em; font-weight:600; }
+.calday b { font-weight:700; font-size:21px; line-height:1.05; font-family:'IBM Plex Mono',monospace; }
+.calday i { width:6px; height:6px; border-radius:50%; background:transparent; }
 .calday i[data-saved="1"] { background:${ST.running.color}; }
-.calday[data-today="1"] { border-color:#55636c; }
-.calday[data-on="1"] { background:${C.tileHi}; color:var(--ink); border-color:#6b7880; box-shadow:inset 0 0 0 1px #6b7880; }
+.calday[data-today="1"] { border-color:#17A05B; box-shadow:inset 0 -3px 0 #17A05B; }
+.calday[data-on="1"] { background:#E7ECEF; color:#0b0e11; border-color:#E7ECEF; box-shadow:0 0 0 2px #7fa7c4; }
+.calday[data-on="1"] i[data-saved="1"] { background:#0f7a43; }
+.calnav { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:52px; padding:4px 8px;
+          border:1px solid #4a5760; border-radius:8px; background:#232c33; color:#e8edf0; cursor:pointer; }
+.calnav span { font-size:20px; line-height:1; }
+.calnav em { font-style:normal; font-size:9.5px; letter-spacing:.14em; color:#aeb9c0; margin-top:2px; }
+.calnav:hover { background:#2d3840; border-color:#7a8891; }
+.notebtn { border-color:#3e7d5c !important; color:#bff0d2 !important; }
+@media (max-width:1250px){ .cal { grid-template-columns:1fr; justify-items:center; } .cal-l, .cal-r { justify-self:center; } }
+@media (max-width:700px){ .cal-c { flex-wrap:wrap; justify-content:center; } .calday { min-width:52px; } }
+.note-bg { position:fixed; inset:0; z-index:1200; background:rgba(0,0,0,.55); display:flex; align-items:flex-start; justify-content:center; padding:8vh 12px; }
+.note-box { width:min(760px,100%); background:${C.panel}; border:1px solid var(--edge); border-radius:8px; padding:14px; display:flex; flex-direction:column; gap:10px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+.note-h { font-size:14px; letter-spacing:.12em; color:var(--ink); }
+.note-box textarea { width:100%; box-sizing:border-box; background:${C.bg}; color:var(--ink); border:1px solid var(--edge); border-radius:6px; padding:10px 12px;
+                     font-size:14px; line-height:1.55; font-family:'IBM Plex Sans',system-ui,sans-serif; resize:vertical; }
+.note-f { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.note-ok { color:${ST.running.color}; font-size:12.5px; }
 .btn[disabled] { opacity:.4; cursor:default; }
 
 /* --- yard bar ------------------------------------------------------------ */
@@ -1779,8 +1813,9 @@ const CSS = scopeCss(`
 .canvas-wrap { grid-area:canvas; overflow:auto; border:1px solid ${C.edgeSoft}; border-radius:4px; }
 .right { grid-area:right; display:flex; flex-direction:column; gap:10px; min-height:0; }
 .right > div { display:flex; min-height:0; }
-.right > div:first-child { flex:0 1 auto; }      /* at the yard: only as tall as what's in it; scrolls when crowded (owner, Nov 25) */
-.right > div:not(:first-child) { flex:1 0 auto; min-height:190px; }   /* broken: always on screen */
+.right > div:first-child { flex:0 0 auto; max-height:42%; }   /* broken (top, owner Dec 1): as tall as what's in it */
+.right > div:not(:first-child) { flex:1 1 auto; min-height:220px; }   /* at the yard: the rest, scrolls when crowded */
+.right .bin.broke { min-height:0; }
 .ppl { display:grid; grid-template-columns:210px minmax(0,1fr); gap:12px; padding:10px 16px 12px; height:calc(100vh - 128px); min-height:560px; }
 .ppl-side { background:${C.panel}; border:1px solid ${C.edgeSoft}; border-radius:4px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
 .ppl-list { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
@@ -1836,15 +1871,19 @@ const CSS = scopeCss(`
        flex-direction:column; min-height:104px; width:100%; transition:background .12s; }
 .bin.hot { background:#232c33; box-shadow:inset 0 0 0 1px #5b686f; }
 .bin-h { display:flex; align-items:center; gap:8px; font-family:'Barlow Condensed',sans-serif;
-         font-size:9.5px; letter-spacing:.16em; color:var(--faint); padding:9px 11px;
-         border-bottom:1px solid ${C.edgeSoft}; }
-.bin-h b { margin-left:auto; font-weight:500; color:var(--dim); font-size:11px; letter-spacing:.04em; }
+         font-size:14px; font-weight:700; letter-spacing:.14em; color:var(--ink); padding:9px 11px;
+         border-bottom:1px solid ${C.edge}; background:#232b31; border-radius:4px 4px 0 0; }
+.bin-h { white-space:nowrap; }
+.left .bin-h { font-size:13px; letter-spacing:.07em; padding:9px 9px; gap:6px; }
+.left .bin-h .lnk { font-size:10px; letter-spacing:.04em; padding:1px 5px; border:1px solid var(--edge); border-radius:3px; color:var(--dim); }
+.bin-h b { margin-left:auto; font-weight:700; color:#0b0e11; background:#9aa6ae; font-size:12px; letter-spacing:.02em;
+           min-width:22px; text-align:center; border-radius:10px; padding:1px 7px; }
 .bin-b { display:flex; flex-wrap:wrap; gap:6px; padding:9px; align-items:flex-start; flex:1; align-content:flex-start; }
 .bin-b.row { align-items:flex-end; align-content:flex-end; overflow:auto; }
 .bin-b.kinds { flex-direction:column; flex-wrap:nowrap; gap:4px; overflow:auto; }
 .krow { display:flex; flex-direction:column; gap:1px; border-bottom:1px solid #222b31; padding-bottom:3px; }
 .krow:last-child { border-bottom:0; }
-.krow-h { font-size:9px; letter-spacing:.12em; color:var(--faint); }
+.krow-h { font-size:11px; letter-spacing:.12em; color:#aab5bc; font-weight:600; }
 .krow-b { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:flex-end; }
 .bin.vac { border-color:#33414c; background:#191f26; }
 .bin.vac .bin-h { color:#6f8695; }
@@ -1904,11 +1943,14 @@ const CSS = scopeCss(`
           border-radius:4px 0 0 0;
           background:repeating-linear-gradient(180deg,transparent 0 3px,#454f57 3px 4px); }
 .cbox-g:active { cursor:grabbing; }
-.cbox-n { font-size:12.5px; letter-spacing:.09em; color:var(--ink); }
+.cbox-n { font-size:14.5px; font-weight:700; letter-spacing:.08em; color:var(--ink); }
 .cbox-h u { text-decoration:none; display:inline-flex; align-items:center; gap:3px; font-size:8.5px;
             letter-spacing:.1em; color:var(--faint); border:1px solid var(--edge); padding:1px 4px; border-radius:2px; }
 .cbox-warn { font-style:normal; font-size:10px; letter-spacing:.06em; color:#fff; background:#D93B2B; border-radius:2px; padding:1px 5px; margin-left:auto; cursor:help; }
 .cbox-warn + b { margin-left:6px !important; }
+.cbox-right { margin-left:auto; display:flex; align-items:center; gap:7px; flex-shrink:0; }
+.cbox-right b { margin-left:0 !important; }
+.cbox-right .cbox-warn { margin-left:0; }
 .cbox-h b { margin-left:auto; font-weight:500; font-size:9.5px; letter-spacing:.06em; color:var(--faint); }
 .cbox-e { position:absolute; left:12px; top:38px; font-size:10px; color:var(--faint); letter-spacing:.04em; }
 .slot { position:absolute; }
@@ -2245,11 +2287,77 @@ function YesterdayPanel({ prev, crews, core, iso, onCopy }) {
   );
 }
 
+/* ── MORNING NOTE (owner, Dec 1: "MAKE NOTE") ───────────────────────────────
+   NO <who's off>, then each crew: people (equipment) jobs, crews split by " ----------- ",
+   stump-grinding crews last after "  ...... ". Equipment by KIND, not unit — Bridgette by name,
+   the 83 ft lifts = "Lift", the 100HD = "Tall Lift"; pickups and trailers are left out.     */
+const NOTE_RANK = { "Tall Lift": 0, "Lift": 0, "Bucket Truck": 0, "Chip Truck": 1, "Bridgette": 1, "Chipper": 2, "Wood Truck": 3, "Avant": 4, "Stump Grinder": 5 };
+function noteName(a) {
+  if (!a) return null;
+  if (a.id === "a15" || /BRIDGET/i.test(a.name || "")) return "Bridgette";
+  if (a.fam === "AERIAL") return a.top === "spider100" || a.code === "100" || /100HD/i.test(a.name || "") ? "Tall Lift" : a.shape === "BUCKET" ? "Bucket Truck" : "Lift";
+  if (a.fam === "CHIP") return "Chip Truck";
+  if (a.fam === "CHIPPER") return "Chipper";
+  if (a.fam === "WOOD") return "Wood Truck";
+  if (a.fam === "AVANT") return "Avant";
+  if (a.fam === "GRINDER") return "Stump Grinder";
+  if (a.fam === "LAWN") return "Lawn Truck";
+  if (a.fam === "PHC") return a.tag || "PHC Rig";
+  return null;                                   // pickups / lift trucks / trailers aren't listed
+}
+const firstNameOf = (p) => { const n = String(p?.name || p?.d || "").trim().split(/\s+/)[0] || ""; return n.length <= 3 && n === n.toUpperCase() ? n : n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); };
+export function makeMorningNote(boxes, away, crewJobs) {
+  const parts = [], stumps = [];
+  boxes.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x)).forEach((b) => {
+    if (!b.ppl.length) return;
+    if (b.crew.ops && b.crew.ops !== "GTC") return;      // tree crews only (PHC / Lawn / Shop / Sales aren't in the morning note)
+    const names = b.ppl.map(firstNameOf).filter(Boolean).join(", ");
+    const eq = b.loads.flatMap((l) => l.members.map(noteName)).filter(Boolean)
+      .map((n, i) => [n, i]).sort((x, y) => ((NOTE_RANK[x[0]] ?? 6) - (NOTE_RANK[y[0]] ?? 6)) || x[1] - y[1]).map((x) => x[0]);
+    const jobs = (crewJobs[b.crew.id]?.names || []).slice().sort((x, y) => x.order - y.order)
+      .map((j) => j.name.split(/\s+/).pop()).filter(Boolean);
+    const jobTxt = jobs.length === 1 ? ` ${jobs[0]}` : jobs.length > 1 ? ` : ${jobs.join(", ")}` : "";
+    if (eq.length && eq.every((n) => n === "Stump Grinder")) stumps.push(`${names} - Stump Grinding${jobTxt}`);
+    else parts.push(`${names}${eq.length ? ` (${eq.join(", ")})` : ""}${jobTxt}`);
+  });
+  const off = away.map((p) => firstNameOf(p).toUpperCase()).filter(Boolean);
+  const body = parts.join(" ----------- ") + (stumps.length ? `${parts.length ? "  ...... " : ""}${stumps.join("  ...... ")}` : "");
+  return `${off.length ? `NO ${off.join(", ")}\n\n` : ""}${body}`;
+}
+function NoteSheet({ text, iso, onClose }) {
+  const [t, setT] = useState(text);
+  const [done, setDone] = useState("");
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const copy = async () => { try { await navigator.clipboard.writeText(t); setDone("Copied ✓"); } catch { setDone("Couldn't copy — select the text and copy it"); } };
+  return (
+    <div className="note-bg" onClick={onClose}>
+      <div className="note-box" onClick={(e) => e.stopPropagation()}>
+        <div className="note-h stencil">Morning note · {new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</div>
+        <textarea value={t} onChange={(e) => setT(e.target.value)} rows={8} spellCheck={false} />
+        <div className="note-f">
+          <span className="hint">You can edit it here before copying. Jobs come from the Schedule for this day.</span>
+          <span className="spacer" />
+          {done && <span className="note-ok">{done}</span>}
+          <button className="btn stencil" data-primary="1" onClick={copy}>⧉ Copy</button>
+          <button className="btn stencil" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setOps, onOrder, crewJobs = {},
                    onCopy, onLink, onUnlink, look, onLook, onCopyPrev, onTakeOffBroken, prevDay,
                    onMove, onNewCrew, onCrew, onPerson, onAddPerson, onOpenAsset, onDate, undoLabel, onUndo }) {
   const { begin, registerZone, drag } = engine;
   const [weekends, setWeekends] = useWeekends();
+  const [note, setNote] = useState(null);          // the morning note being shown (MAKE NOTE)
+  // a week back / ahead on the same weekday; with weekends off never land on Sat / Sun
+  const step = (n) => {
+    let d = addDays(new Date(iso + "T00:00:00"), n);
+    if (!weekends) while (d.getDay() === 0 || d.getDay() === 6) d = addDays(d, 1);
+    onDate(isoOf(d));
+  };
   const assets = core.assets;
   const roster = live(core.people);
   const pos = day.pos || {};
@@ -2339,8 +2447,11 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
 
   return (
     <>
+      {/* DAY BAR (owner, Dec 1): the days centred, big; ◀ / ▶ = a week back / ahead on the SAME weekday
+          (they used to jump to Sunday, which is why Sunday kept showing with weekends off). */}
       <div className="cal">
-        <select className="wkpick stencil" value={isoOf(mon)}
+        <div className="cal-l">
+          <select className="wkpick stencil" value={isoOf(mon)}
                 onChange={(e) => onDate(isoOf(addDays(new Date(e.target.value + "T00:00:00"), dayIndex)))}
                 title="Jump to a week">
           {Array.from({ length: 27 }).map((_, k) => {
@@ -2354,29 +2465,36 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
             );
           })}
         </select>
-        <button className="btn stencil" onClick={() => onDate(isoOf(addDays(mon, -7)))}>‹</button>
-        {days.map((d, i) => {
-          const di = isoOf(d);
-          if (!weekends && (d.getDay() === 0 || d.getDay() === 6) && di !== iso) return null;   // weekends off (shared switch)
-          return (
-            <button key={i} className="calday stencil" data-on={di === iso ? 1 : 0} data-today={di === todayIso ? 1 : 0}
-                    onClick={() => onDate(di)}>
-              <em>{DNAMES[i]}</em>
-              <b>{d.getDate()}</b>
-              <i data-saved={savedDays.has(di) ? 1 : 0} />
-            </button>
-          );
-        })}
-        <button className="btn stencil" onClick={() => onDate(isoOf(addDays(mon, 7)))}>›</button>
-        <button className="btn stencil" onClick={() => onDate(todayIso)}>Today</button>
-        <button className="btn stencil" data-primary={weekends ? 1 : 0} onClick={() => setWeekends(!weekends)}
-                title="Saturday and Sunday on the day strip (same switch as the Schedule's)">{weekends ? "Weekends: on" : "Weekends: off"}</button>
-        <div className="spacer" />
-        <button className="btn stencil" data-danger={undoLabel ? 1 : 0} disabled={!undoLabel}
-                onClick={onUndo} title={undoLabel || "Nothing to undo"}>
-          ↶ Undo{undoLabel ? ` · ${undoLabel}` : ""}
-        </button>
+          <button className="btn stencil" onClick={() => onDate(todayIso)}>Today</button>
+        </div>
+        <div className="cal-c">
+          <button className="calnav" onClick={() => step(-7)} title="A week back" aria-label="Previous week"><span>◀</span><em>WEEK</em></button>
+          {days.map((d, i) => {
+            const di = isoOf(d);
+            if (!weekends && (d.getDay() === 0 || d.getDay() === 6) && di !== iso) return null;   // weekends off (shared switch)
+            return (
+              <button key={i} className="calday stencil" data-on={di === iso ? 1 : 0} data-today={di === todayIso ? 1 : 0}
+                      onClick={() => onDate(di)} title={di === todayIso ? "Today" : undefined}>
+                <em>{DNAMES[i]}</em>
+                <b>{d.getDate()}</b>
+                <i data-saved={savedDays.has(di) ? 1 : 0} title={savedDays.has(di) ? "Saved" : undefined} />
+              </button>
+            );
+          })}
+          <button className="calnav" onClick={() => step(7)} title="A week ahead" aria-label="Next week"><span>▶</span><em>WEEK</em></button>
+        </div>
+        <div className="cal-r">
+          <button className="btn stencil" data-primary={weekends ? 1 : 0} onClick={() => setWeekends(!weekends)}
+                  title="Saturday and Sunday on the day strip (same switch as the Schedule's)">{weekends ? "Weekends: on" : "Weekends: off"}</button>
+          <button className="btn stencil notebtn" onClick={() => setNote(makeMorningNote(boxes, away, crewJobs))}
+                  title="The morning note: who's off, each crew's people, equipment and jobs — ready to copy">✎ MAKE NOTE</button>
+          <button className="btn stencil" data-danger={undoLabel ? 1 : 0} disabled={!undoLabel}
+                  onClick={onUndo} title={undoLabel || "Nothing to undo"}>
+            ↶ Undo{undoLabel ? ` · ${undoLabel}` : ""}
+          </button>
+        </div>
       </div>
+      {note != null && <NoteSheet text={note} iso={iso} onClose={() => setNote(null)} />}
 
       <div className="oy-g">
         <div className="left">
@@ -2433,12 +2551,15 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
                       <span className="cbox-g" title="Move this crew"
                             onPointerDown={(e) => begin(e, { kind: "crew", id: b.crew.id, name: b.crew.name })} />
                       <button className="cbox-n stencil" onClick={() => onCrew(b.crew.id)}>{b.crew.name}</button>
-                      <button className="cbox-edit stencil" onClick={() => onCrew(b.crew.id)} title="Rename, change operation, add or remove people and equipment">✎ Edit</button>
-                      {b.crew.ops && <u className="stencil"><OpGlyph op={b.crew.ops} /> {b.crew.ops}</u>}
-                      {crewJobs[b.crew.id]?.lines.length > 0 && (
-                        <em className="cbox-warn" title={crewJobs[b.crew.id].lines.join("\n")}>⚠ {crewJobs[b.crew.id].lines.length}</em>
-                      )}
-                      <b>{b.ppl.filter((p) => !offToday(p.id)).length}p · {b.loads.length}{crewJobs[b.crew.id]?.jobs ? ` · ${crewJobs[b.crew.id].jobs} job${crewJobs[b.crew.id].jobs === 1 ? "" : "s"}` : ""}</b>
+                      {/* far right (owner, Dec 1): warnings · counts · operation · ✎ Edit */}
+                      <span className="cbox-right">
+                        {crewJobs[b.crew.id]?.lines.length > 0 && (
+                          <em className="cbox-warn" title={crewJobs[b.crew.id].lines.join("\n")}>⚠ {crewJobs[b.crew.id].lines.length}</em>
+                        )}
+                        <b>{b.ppl.filter((p) => !offToday(p.id)).length}p · {b.loads.length}{crewJobs[b.crew.id]?.jobs ? ` · ${crewJobs[b.crew.id].jobs} job${crewJobs[b.crew.id].jobs === 1 ? "" : "s"}` : ""}</b>
+                        {b.crew.ops && <u className="stencil"><OpGlyph op={b.crew.ops} /> {b.crew.ops}</u>}
+                        <button className="cbox-edit stencil" onClick={() => onCrew(b.crew.id)} title="Rename, change operation, add or remove people and equipment">✎ Edit</button>
+                      </span>
                     </div>
                     {b.ppl.length === 0 && b.loads.length === 0 && <span className="cbox-e">empty — drag a name or a truck in</span>}
                     {b.pSlots.map(({ p, x, y, w }) => (
@@ -2477,6 +2598,17 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
         </div>
 
         <div className="right">
+          {/* BROKEN on top (owner, Dec 1) so it's seen first; At the yard below it */}
+          <Zone id="broke" accepts={["stack"]} registerZone={registerZone} onDrop={(it) => onMove(it, "broke")}>
+            <div className={`bin broke${hot("broke")}`}>
+              <div className="bin-h">BROKEN · DO NOT OPERATE<b>{brokeList.length}</b></div>
+              <div className="hint" style={{ padding: "4px 11px 0", fontSize: 11 }} title="Taking it out on a later day doesn't change the days before.">Stays broken on later days until you drag it out.</div>
+              <div className="bin-b row">
+                {brokeList.map((g) => binCard(g, "broke", 0.95, true))}
+                {!brokeList.length && <span className="hint">nothing broken</span>}
+              </div>
+            </div>
+          </Zone>
           <Zone id="yard" accepts={["stack"]} registerZone={registerZone} onDrop={(it) => onMove(it, "yard")}>
             <div className={`bin${hot("yard")}`}>
               <div className="bin-h">AT THE YARD<b>{yard.length}</b></div>
@@ -2492,16 +2624,6 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
                   );
                 })}
                 {!yard.length && <span className="hint">everything is out</span>}
-              </div>
-            </div>
-          </Zone>
-          <Zone id="broke" accepts={["stack"]} registerZone={registerZone} onDrop={(it) => onMove(it, "broke")}>
-            <div className={`bin broke${hot("broke")}`}>
-              <div className="bin-h">BROKEN · DO NOT OPERATE<b>{brokeList.length}</b></div>
-              <div className="hint" style={{ padding: "0 8px" }}>Stays broken on later days until you drag it out. Taking it out on a later day doesn't change the days before.</div>
-              <div className="bin-b row">
-                {brokeList.map((g) => binCard(g, "broke", 0.95, true))}
-                {!brokeList.length && <span className="hint">nothing broken</span>}
               </div>
             </div>
           </Zone>
@@ -3950,8 +4072,9 @@ export default function ShopBoard({ user, isAdmin = false }) {
         return core.people[pid] && !core.people[pid].del && (!code || code === "on" || code === "light");
       }).length;
       const res = checkJob(a.tags, c, dayCore.assets, on);
-      const o = (out[a.crew] = out[a.crew] || { jobs: 0, lines: [] });
+      const o = (out[a.crew] = out[a.crew] || { jobs: 0, lines: [], names: [] });
       o.jobs++; o.lines.push(...problemLines(a.label || ref, res));
+      o.names.push({ name: String(a.label || ref).replace(/\s*#.*$/, "").trim(), order: a.order ?? 0 });
     });
     return out;
   }, [sched, day, core, dayCore, week, dayIndex]);

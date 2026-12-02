@@ -1,3 +1,4 @@
+// v153: Dispatch Yard: centred day bar with big buttons, weekends-off fix (arrows keep the weekday), MAKE NOTE morning note, crew edit/op at far right, standard truck line-up (display only), Broken on top, clearer bin titles.
 // v152: Field card bottom bar: DONE (70%) + SKIP RW (30%, done without RealWork); call/text/directions removed. Scope box measured only on text change.
 // v151: Field card: attach photos to each proposal line item (📷 beside each row, or in the line item sheet).
 // v150: Field card: proposal blocks (template + its own line items, usual-item recipes), header re-arranged, smaller scope box, video section only when there is video, tags + templates above the site map.
@@ -195,7 +196,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v152";
+const CACHE = "mts-field-v153";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

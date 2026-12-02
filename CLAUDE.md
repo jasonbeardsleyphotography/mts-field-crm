@@ -246,6 +246,23 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   FleetView (condition columns) + "+ Add equipment" (AddAssetSheet copies drawing/towing keys from a SEED unit of the
   same kind) + name / drawing label / plate edits stored as `asset.custom` (LABEL_KEYS win in reSpec; drawing/towing
   keys never do).
+- YARD EDITS (owner, Dec 1–2, v153): DAY BAR = 3-part grid (left: week picker + Today · CENTRE: ◀ WEEK, big day buttons
+  (weekday over a large date; picked = light fill; today = green underline; dot = saved), WEEK ▶ · right: Weekends, ✎ MAKE NOTE,
+  Undo). ◀/▶ move ±7 days on the SAME weekday (`step`; before, they jumped to Sunday = the week start, which is why Sunday
+  kept showing with weekends off); with weekends off they never land on Sat/Sun. CREW TITLE: name (bigger) + people, then at the
+  FAR RIGHT warnings · counts · operation · ✎ Edit (`.cbox-right`; layoutBox HP no longer reserves room for them, pRight = w−250).
+  STANDARD LINE-UP — DISPLAY ONLY: layoutBox sorts a crew's columns by `lineupRank` (aerial 0, chip/chipper 1, other 2, wood 3,
+  stable); saved `crew.cols` are never reordered and each drop slot keeps the REAL column index (`l.ci` → `slot:<crew>:<ci>`);
+  tested: a lift dropped into Crew 4 shows first, saved cols keep it last, slots map 1,0. RIGHT COLUMN: BROKEN on top (as tall
+  as its contents, max 42%), At the yard below (min 220 px, scrolls). Bin titles 14 px bold on a header strip with a count badge
+  (left bins 13 px, nowrap). Zones carry `data-zone` (tests). Avant '18 / Morbark 15R look grey because their condition is
+  PARKED (Equipment tab) — not a bug.
+  MAKE NOTE (`makeMorningNote` + `NoteSheet`): "NO <who's off>" then each GTC crew (yard order): first names (foremen first)
+  "(equipment)" + that day's Schedule jobs by last name (one → " Larosa", several → " : A, B"); crews joined by " ----------- ",
+  crews whose only listed equipment is a grinder go last as "Names - Stump Grinding" after "  ...... ". Equipment by KIND
+  (`noteName`): Bridgette by name, 100HD = "Tall Lift", other spiders = "Lift", bucket = "Bucket Truck", Chip Truck, Chipper,
+  Wood Truck, Avant, Stump Grinder; pickups / lift trucks / trailers left out; order Lift → chip → chipper → wood → Avant.
+  PHC / Lawn / Shop / Sales crews are left out. Editable in the pop-up, ⧉ Copy. Job names come from `crewJobs.names`.
 - Equipment tab (owner, Nov 23): columns are KINDS of machine (`EQUIP_GROUPS`: Aerial lifts (incl. the bucket truck),
   Pickups, Trucks (not pickups), Material handlers, Chippers, Stump grinders, Sprayers & UTVs, Other), not conditions.
   Condition = the compact card's outline + a short badge; Broken (status `tagged`, red) sinks to the bottom. The Type filter and column switcher are gone;
@@ -545,3 +562,8 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   records, but tied to the client: tapping a name (e.g. "Ed Short") shows his history AND his app visits/pipeline
   status together. Both salespeople must see exactly the same history (so it needs a shared home, not one Drive).
 - (Soil reports moved out of ON HOLD — built as /soil, see above.) Soil development PAUSED by the owner (Nov 23) to focus on Dispatch.
+- **CREW CHECK** (owner, Dec 2 — "a later project, but we will do it"): from a sold job's line items (the field card's proposal
+  blocks + their photos; later cross-checked with the SingleOps line-item export by job #) make a private no-login link for the
+  crew: one big row per line item with its photos and a ✓ to check off (shared live, who + when), site plan + directions on top;
+  Dispatch job card shows "3 of 5 done". Open questions for the owner: who makes the link (field card / Dispatch / both), crew
+  notes or "after" photos per line, how the link is sent. Link expiry tied to the job being done.
