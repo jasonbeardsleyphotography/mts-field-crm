@@ -2291,7 +2291,6 @@ function YesterdayPanel({ prev, crews, core, iso, onCopy }) {
    NO <who's off>, then each crew: people (equipment) jobs, crews split by " ----------- ",
    stump-grinding crews last after "  ...... ". Equipment by KIND, not unit — Bridgette by name,
    the 83 ft lifts = "Lift", the 100HD = "Tall Lift"; pickups and trailers are left out.     */
-const NOTE_RANK = { "Tall Lift": 0, "Lift": 0, "Bucket Truck": 0, "Chip Truck": 1, "Bridgette": 1, "Chipper": 2, "Wood Truck": 3, "Avant": 4, "Stump Grinder": 5 };
 function noteName(a) {
   if (!a) return null;
   if (a.id === "a15" || /BRIDGET/i.test(a.name || "")) return "Bridgette";
@@ -2301,9 +2300,7 @@ function noteName(a) {
   if (a.fam === "WOOD") return "Wood Truck";
   if (a.fam === "AVANT") return "Avant";
   if (a.fam === "GRINDER") return "Stump Grinder";
-  if (a.fam === "LAWN") return "Lawn Truck";
-  if (a.fam === "PHC") return a.tag || "PHC Rig";
-  return null;                                   // pickups / lift trucks / trailers aren't listed
+  return null;   // pickups / lift trucks (F250, F350, Darth…), PHC rigs, lawn trucks and trailers aren't listed (owner, Dec 2)
 }
 const firstNameOf = (p) => { const n = String(p?.name || p?.d || "").trim().split(/\s+/)[0] || ""; return n.length <= 3 && n === n.toUpperCase() ? n : n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); };
 export function makeMorningNote(boxes, away, crewJobs) {
@@ -2312,8 +2309,9 @@ export function makeMorningNote(boxes, away, crewJobs) {
     if (!b.ppl.length) return;
     if (b.crew.ops && b.crew.ops !== "GTC") return;      // tree crews only (PHC / Lawn / Shop / Sales aren't in the morning note)
     const names = b.ppl.map(firstNameOf).filter(Boolean).join(", ");
-    const eq = b.loads.flatMap((l) => l.members.map(noteName)).filter(Boolean)
-      .map((n, i) => [n, i]).sort((x, y) => ((NOTE_RANK[x[0]] ?? 6) - (NOTE_RANK[y[0]] ?? 6)) || x[1] - y[1]).map((x) => x[0]);
+    // same order as the yard's line-up (b.loads is already sorted aerial → chip → other → wood); in each
+    // setup the truck first, then what it pulls (e.g. "Chip Truck, Chipper", "Wood Truck, Avant")
+    const eq = b.loads.flatMap((l) => l.members.slice().sort((x, y) => (x.hc === "truck" ? 0 : 1) - (y.hc === "truck" ? 0 : 1)).map(noteName)).filter(Boolean);
     const jobs = (crewJobs[b.crew.id]?.names || []).slice().sort((x, y) => x.order - y.order)
       .map((j) => j.name.split(/\s+/).pop()).filter(Boolean);
     const jobTxt = jobs.length === 1 ? ` ${jobs[0]}` : jobs.length > 1 ? ` : ${jobs.join(", ")}` : "";

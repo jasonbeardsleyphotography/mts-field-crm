@@ -261,7 +261,8 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   "(equipment)" + that day's Schedule jobs by last name (one → " Larosa", several → " : A, B"); crews joined by " ----------- ",
   crews whose only listed equipment is a grinder go last as "Names - Stump Grinding" after "  ...... ". Equipment by KIND
   (`noteName`): Bridgette by name, 100HD = "Tall Lift", other spiders = "Lift", bucket = "Bucket Truck", Chip Truck, Chipper,
-  Wood Truck, Avant, Stump Grinder; pickups / lift trucks / trailers left out; order Lift → chip → chipper → wood → Avant.
+  Wood Truck, Avant, Stump Grinder; pickups / lift trucks (F250, F350, Darth), PHC rigs, lawn trucks and trailers left
+  out (owner, Dec 2); ORDER = the yard line-up (aerial → chip → other → wood), truck first within each setup.
   PHC / Lawn / Shop / Sales crews are left out. Editable in the pop-up, ⧉ Copy. Job names come from `crewJobs.names`.
 - Equipment tab (owner, Nov 23): columns are KINDS of machine (`EQUIP_GROUPS`: Aerial lifts (incl. the bucket truck),
   Pickups, Trucks (not pickups), Material handlers, Chippers, Stump grinders, Sprayers & UTVs, Other), not conditions.
