@@ -1,3 +1,4 @@
+// v155: Field card: Camera/Library 70% wide, Tag zone removed, proposal line items switched off. Dispatch: phone Yard (crew cards) + phone time-off form.
 // v154: Morning note follows the yard line-up order; pickups / lift trucks / PHC rigs (Darth, F250…) left out.
 // v153: Dispatch Yard: centred day bar with big buttons, weekends-off fix (arrows keep the weekday), MAKE NOTE morning note, crew edit/op at far right, standard truck line-up (display only), Broken on top, clearer bin titles.
 // v152: Field card bottom bar: DONE (70%) + SKIP RW (30%, done without RealWork); call/text/directions removed. Scope box measured only on text change.
@@ -197,7 +198,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v154";
+const CACHE = "mts-field-v155";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

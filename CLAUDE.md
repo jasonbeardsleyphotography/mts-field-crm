@@ -111,6 +111,11 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   under it; RIGHT = address, phone, email. Scope box starts ~half its old height (rows 2, min 62 px) and grows with the text
   (`scopeBoxRef` effect, runs every render on purpose — a stale height would hide text). VIDEO section only when the card has
   a video / upload in progress / iPhone Video entry. Order: scope + capture buttons → video → PROPOSALS → Job tags → Site plan.
+- DEC 2 (v155): capture buttons = a "7fr 3fr" grid (Library / Camera wide, iPhone Video / Video narrow); the photo TAG ZONE
+  drop-down is REMOVED (zones already saved on photos are kept; `PhotoZoneTag` is unused); LINE ITEMS SWITCHED OFF in the
+  Proposals area (`SHOW_LINE_ITEMS = false` at the top of ProposalBlocks.jsx — owner: "not working well, I'll rebuild it"):
+  only the template picker + chips show, recipes don't auto-add, removing a template never touches saved line items; all
+  line-item / recipe / photo data stays on the cards. Flip the flag to bring the blocks back.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
@@ -257,6 +262,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   as its contents, max 42%), At the yard below (min 220 px, scrolls). Bin titles 14 px bold on a header strip with a count badge
   (left bins 13 px, nowrap). Zones carry `data-zone` (tests). Avant '18 / Morbark 15R look grey because their condition is
   PARKED (Equipment tab) — not a bug.
+  PHONES (≤700 px, `useIsPhone`, v155): the Yard renders `PhoneYard` instead of the canvas — crew CARDS (name, op, counts,
+  big ✎ Edit → CrewSheet, people plates, equipment LoadCards at 0.62 in a sideways row; tap = open), "＋ New crew", then
+  fold-away BROKEN (open when any) / AT THE YARD / CREW ROOM / OFFICE / OFF DUTY. No drag-and-drop on phones (edit via the
+  crew sheet). Day bar on phones: one row of equal day buttons between ◀ / ▶. The PEOPLE tab on a phone = `PhoneTimeOff`
+  (who, first day, last day, Off duty / Back on duty, Save → setMany over the range; "Coming up" list from the loaded
+  month; "Show the full calendar instead" → the normal page).
   MAKE NOTE (`makeMorningNote` + `NoteSheet`): "NO <who's off>" then each GTC crew (yard order): first names (foremen first)
   "(equipment)" + that day's Schedule jobs by last name (one → " Larosa", several → " : A, B"); crews joined by " ----------- ",
   crews whose only listed equipment is a grinder go last as "Names - Stump Grinding" after "  ...... ". Equipment by KIND

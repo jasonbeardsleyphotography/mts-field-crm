@@ -1781,7 +1781,54 @@ const CSS = scopeCss(`
 .calnav:hover { background:#2d3840; border-color:#7a8891; }
 .notebtn { border-color:#3e7d5c !important; color:#bff0d2 !important; }
 @media (max-width:1250px){ .cal { grid-template-columns:1fr; justify-items:center; } .cal-l, .cal-r { justify-self:center; } }
-@media (max-width:700px){ .cal-c { flex-wrap:wrap; justify-content:center; } .calday { min-width:52px; } }
+@media (max-width:700px){
+  .cal { padding:8px 8px; gap:8px; }
+  .cal-c { gap:4px; width:100%; justify-content:space-between; }
+  .calday { min-width:0; flex:1 1 0; padding:5px 2px 4px; border-radius:7px; }
+  .calday em { font-size:10px; letter-spacing:.06em; }
+  .calday b { font-size:18px; }
+  .calnav { min-width:38px; padding:4px 4px; }
+  .calnav em { display:none; }
+  .cal-l, .cal-r { justify-content:center; }
+  .wkpick { max-width:130px; }
+}
+/* --- phone yard (owner, Dec 2) --- */
+.py { display:flex; flex-direction:column; gap:10px; padding:10px 10px 90px; }
+.py-hint { font-size:12px; color:var(--dim); line-height:1.4; padding:0 2px; }
+.py-crew { background:${C.panel}; border:1px solid ${C.edge}; border-radius:10px; overflow:hidden; }
+.py-crew header { display:flex; align-items:center; gap:8px; padding:9px 10px; background:#232b31; border-bottom:1px solid ${C.edgeSoft}; }
+.py-name { font-size:16px; font-weight:700; letter-spacing:.08em; color:var(--ink); background:none; border:0; padding:0; cursor:pointer; }
+.py-crew header u { text-decoration:none; font-size:10px; letter-spacing:.08em; color:var(--dim); border:1px solid var(--edge); border-radius:3px; padding:2px 5px; display:inline-flex; gap:3px; align-items:center; }
+.py-count { margin-left:auto; font-size:11.5px; color:var(--dim); white-space:nowrap; }
+.py-edit { font-size:12px; letter-spacing:.06em; color:var(--ink); background:#2e3a42; border:1px solid #4a5760; border-radius:8px; padding:8px 12px; cursor:pointer; }
+.py-ppl { display:flex; flex-wrap:wrap; gap:6px; padding:9px 10px; align-items:center; }
+.py-eq { display:flex; gap:8px; overflow-x:auto; padding:2px 10px 10px; -webkit-overflow-scrolling:touch; }
+.py-eq.wrap { flex-wrap:wrap; overflow-x:visible; padding-top:8px; }
+.py-unit { flex:0 0 auto; background:#1c2328; border:1px solid ${C.edgeSoft}; border-radius:8px; padding:6px; cursor:pointer; }
+.py-warn { font-size:12px; color:#ffb4a8; background:rgba(217,59,43,.12); padding:6px 10px; }
+.py-new { border:1px dashed #5a6870; border-radius:10px; padding:12px; color:var(--dim); background:transparent; font-size:13px; letter-spacing:.08em; }
+.py-bin { background:${C.panel}; border:1px solid ${C.edge}; border-radius:10px; }
+.py-bin summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:11px 12px; font-size:14px; font-weight:700; letter-spacing:.12em; color:var(--ink); }
+.py-bin summary::-webkit-details-marker { display:none; }
+.py-bin summary::before { content:"▸"; color:var(--dim); }
+.py-bin[open] summary::before { content:"▾"; }
+.py-bin summary b { margin-left:auto; background:#9aa6ae; color:#0b0e11; border-radius:10px; padding:1px 8px; font-size:12px; }
+.py-bin.broke { border-color:#5a2420; background:#1f1514; }
+.py-bin.broke summary { color:#e0796c; }
+/* --- phone time-off (owner, Dec 2) --- */
+.pto { display:flex; flex-direction:column; gap:12px; padding:12px 12px 90px; }
+.pto-card { background:${C.panel}; border:1px solid ${C.edge}; border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:12px; }
+.pto-h { font-size:16px; font-weight:700; letter-spacing:.12em; color:var(--ink); }
+.pto-l { display:flex; flex-direction:column; gap:5px; font-size:12px; letter-spacing:.06em; color:var(--dim); flex:1; min-width:0; }
+.pto-in { font-size:16px; padding:11px 10px; border-radius:8px; background:${C.bg}; color:var(--ink); border:1px solid #4a5760; width:100%; box-sizing:border-box; }
+.pto-row { display:flex; gap:10px; }
+.pto-codes { display:flex; gap:8px; }
+.pto-code { flex:1; padding:12px 8px; border-radius:8px; border:1px solid #4a5760; background:${C.bg}; color:var(--dim); font-size:13px; letter-spacing:.06em; }
+.pto-code[data-on="1"] { background:#E7ECEF; color:#0b0e11; border-color:#E7ECEF; }
+.pto-save { padding:14px; border-radius:10px; border:0; background:${ST.running.color}; color:#04140d; font-size:15px; font-weight:800; letter-spacing:.12em; }
+.pto-msg { font-size:13px; color:#bff0d2; }
+.pto-up { display:flex; justify-content:space-between; gap:10px; font-size:13.5px; padding:6px 0; border-bottom:1px solid ${C.edgeSoft}; }
+.pto-up span { color:var(--dim); white-space:nowrap; }
 .note-bg { position:fixed; inset:0; z-index:1200; background:rgba(0,0,0,.55); display:flex; align-items:flex-start; justify-content:center; padding:8vh 12px; }
 .note-box { width:min(760px,100%); background:${C.panel}; border:1px solid var(--edge); border-radius:8px; padding:14px; display:flex; flex-direction:column; gap:10px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
 .note-h { font-size:14px; letter-spacing:.12em; color:var(--ink); }
@@ -2287,6 +2334,126 @@ function YesterdayPanel({ prev, crews, core, iso, onCopy }) {
   );
 }
 
+/* Phones (≤700 px wide): the Yard and People tabs get their own simple screens (owner, Dec 2: "the yard page on
+   mobile is terrible"). Drag-and-drop stays on the computer; on a phone you tap a crew's ✎ Edit to change it. */
+function useIsPhone() {
+  const q = "(max-width: 700px)";
+  const [on, setOn] = useState(() => { try { return window.matchMedia(q).matches; } catch { return false; } });
+  useEffect(() => {
+    let mq; try { mq = window.matchMedia(q); } catch { return undefined; }
+    const f = () => setOn(mq.matches); mq.addEventListener?.("change", f);
+    return () => mq.removeEventListener?.("change", f);
+  }, []);
+  return on;
+}
+
+function PhoneYard({ boxes, crewJobs, room, away, office, yard, brokeList, gMem, offToday, onCrew, onPerson, onOpenAsset, onAddPerson, onNewCrew }) {
+  const sorted = boxes.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const eqRow = (key, members, down) => (
+    <button key={key} className="py-unit" onClick={() => onOpenAsset(key)} title={members.map((m) => m.name).join(" + ")}>
+      <LoadCard members={members} scale={0.62} broken={down} />
+    </button>
+  );
+  return (
+    <div className="py">
+      <div className="py-hint">Tap a crew's <b>✎ Edit</b> to move people and equipment · tap a name or a machine to open it. Drag-and-drop is on the computer.</div>
+      {sorted.map((b) => {
+        const cj = crewJobs[b.crew.id];
+        return (
+          <section key={b.crew.id} className="py-crew" data-crew={b.crew.id}>
+            <header>
+              <button className="py-name stencil" onClick={() => onCrew(b.crew.id)}>{b.crew.name}</button>
+              {b.crew.ops && <u className="stencil"><OpGlyph op={b.crew.ops} /> {b.crew.ops}</u>}
+              <span className="py-count">{b.ppl.length}p · {b.loads.length}{cj?.jobs ? ` · ${cj.jobs} job${cj.jobs === 1 ? "" : "s"}` : ""}</span>
+              <button className="py-edit stencil" onClick={() => onCrew(b.crew.id)}>✎ Edit</button>
+            </header>
+            <div className="py-ppl">
+              {b.ppl.map((p) => <Plate key={p.id} p={p} off={offToday(p.id)} onClick={() => onPerson(p.id)} />)}
+              {!b.ppl.length && <span className="hint">nobody on this crew</span>}
+            </div>
+            {b.loads.length > 0 && <div className="py-eq">{b.loads.map((l) => eqRow(l.id, l.members, l.members.some((m) => m.status === "tagged")))}</div>}
+            {cj?.lines?.length > 0 && <div className="py-warn">⚠ {cj.lines.join(" · ")}</div>}
+          </section>
+        );
+      })}
+      <button className="py-new stencil" onClick={onNewCrew}>＋ New crew</button>
+      {brokeList.length > 0 && (
+        <details className="py-bin broke" open>
+          <summary className="stencil">BROKEN · DO NOT OPERATE <b>{brokeList.length}</b></summary>
+          <div className="py-eq wrap">{brokeList.map((g) => eqRow(g.id, gMem(g), true))}</div>
+        </details>
+      )}
+      <details className="py-bin" open>
+        <summary className="stencil">AT THE YARD <b>{yard.length}</b></summary>
+        <div className="py-eq wrap">{yard.map((g) => eqRow(g.id, gMem(g), false))}{!yard.length && <span className="hint">everything is out</span>}</div>
+      </details>
+      <details className="py-bin">
+        <summary className="stencil">CREW ROOM <b>{room.length}</b></summary>
+        <div className="py-ppl">{room.map((p) => <Plate key={p.id} p={p} onClick={() => onPerson(p.id)} />)}
+          <button className="lnk stencil" onClick={onAddPerson}>+ name</button></div>
+      </details>
+      <details className="py-bin">
+        <summary className="stencil">OFFICE <b>{office.length}</b></summary>
+        <div className="py-ppl">{office.map((p) => <Plate key={p.id} p={p} onClick={() => onPerson(p.id)} />)}</div>
+      </details>
+      <details className="py-bin" open={away.length > 0}>
+        <summary className="stencil">OFF DUTY <b>{away.length}</b></summary>
+        <div className="py-ppl">{away.map((p) => <Plate key={p.id} p={p} off={offToday(p.id)} onClick={() => onPerson(p.id)} locked />)}
+          {!away.length && <span className="hint">nobody off · mark time off on the People tab</span>}</div>
+      </details>
+    </div>
+  );
+}
+
+/* People tab on a phone (owner, Dec 2): just the time-off form — pick a person, the first and last day, and the reason. */
+const isoToday = () => isoOf(new Date());
+const niceDay = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+function PhoneTimeOff({ roster, upcoming, onSave, onDesktop }) {
+  const [pid, setPid] = useState("");
+  const [from, setFrom] = useState(isoToday());
+  const [to, setTo] = useState(isoToday());
+  const [code, setCode] = useState("vac");
+  const [msg, setMsg] = useState("");
+  const save = () => {
+    if (!pid) { setMsg("Pick who it's for."); return; }
+    if (!from || !to) { setMsg("Pick the first and last day."); return; }
+    const a = from <= to ? from : to, b = from <= to ? to : from;
+    const n = onSave(pid, a, b, code);
+    const who = roster.find((p) => p.id === pid)?.name || "";
+    const when = a === b ? niceDay(a) : `${niceDay(a)} – ${niceDay(b)}`;
+    setMsg(`Saved: ${who} ${code === "on" ? "back on duty" : "off"} ${when} (${n} day${n === 1 ? "" : "s"}).`);
+  };
+  return (
+    <div className="pto">
+      <div className="pto-card">
+        <div className="pto-h stencil">Time off</div>
+        <label className="pto-l">Who<select className="pto-in" value={pid} onChange={(e) => { setPid(e.target.value); setMsg(""); }}>
+          <option value="">Pick a person…</option>
+          {roster.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></label>
+        <div className="pto-row">
+          <label className="pto-l">First day<input className="pto-in" type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (!to || e.target.value > to) setTo(e.target.value); setMsg(""); }} /></label>
+          <label className="pto-l">Last day<input className="pto-in" type="date" value={to} min={from} onChange={(e) => { setTo(e.target.value); setMsg(""); }} /></label>
+        </div>
+        <div className="pto-codes">
+          {[["vac", "Off duty"], ["on", "Back on duty"]].map(([k, l]) => (
+            <button key={k} className="pto-code stencil" data-on={code === k ? 1 : 0} onClick={() => setCode(k)}>{l}</button>
+          ))}
+        </div>
+        <button className="pto-save stencil" onClick={save}>Save</button>
+        {msg && <div className="pto-msg">{msg}</div>}
+      </div>
+      {upcoming.length > 0 && (
+        <div className="pto-card">
+          <div className="pto-h stencil">Coming up</div>
+          {upcoming.map((u) => <div key={u.key} className="pto-up"><b>{u.name}</b><span>{u.text}</span></div>)}
+        </div>
+      )}
+      <button className="lnk stencil" onClick={onDesktop}>Show the full calendar instead</button>
+    </div>
+  );
+}
+
 /* ── MORNING NOTE (owner, Dec 1: "MAKE NOTE") ───────────────────────────────
    NO <who's off>, then each crew: people (equipment) jobs, crews split by " ----------- ",
    stump-grinding crews last after "  ...... ". Equipment by KIND, not unit — Bridgette by name,
@@ -2350,6 +2517,7 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
   const { begin, registerZone, drag } = engine;
   const [weekends, setWeekends] = useWeekends();
   const [note, setNote] = useState(null);          // the morning note being shown (MAKE NOTE)
+  const phone = useIsPhone();
   // a week back / ahead on the same weekday; with weekends off never land on Sat / Sun
   const step = (n) => {
     let d = addDays(new Date(iso + "T00:00:00"), n);
@@ -2494,6 +2662,10 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
       </div>
       {note != null && <NoteSheet text={note} iso={iso} onClose={() => setNote(null)} />}
 
+      {phone ? (
+        <PhoneYard boxes={boxes} crewJobs={crewJobs} room={room} away={away} office={office} yard={yard} brokeList={brokeList} gMem={gMem}
+                   offToday={offToday} onCrew={onCrew} onPerson={onPerson} onOpenAsset={onOpenAsset} onAddPerson={onAddPerson} onNewCrew={onNewCrew} />
+      ) : (
       <div className="oy-g">
         <div className="left">
           <Zone id="room" accepts={["person"]} registerZone={registerZone} onDrop={(it) => onMove(it, "room")}>
@@ -2627,6 +2799,7 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
           </Zone>
         </div>
       </div>
+      )}
       <div className="ybar">
         <span className="fl stencil" style={{ margin: 0 }}>SHOW</span>
         {OP_ORDER.map((o) => (
@@ -3252,6 +3425,8 @@ function PeopleView({ core, me, boardWeekIso, onBoardCell, onRename, onSetOps, o
   const lastPick = useRef(null);
   const setSel = (id) => setPicked(id ? new Set([id]) : new Set());
   const [reason, setReason] = useState("vac");
+  const phone = useIsPhone();
+  const [fullCal, setFullCal] = useState(false);
   const [weeks, setWeeks] = useState({});        // sunday iso -> cells
   const [err, setErr] = useState("");
   const paint = useRef(null);                    // { code, done:Set } while dragging across days
@@ -3334,6 +3509,29 @@ function PeopleView({ core, me, boardWeekIso, onBoardCell, onRename, onSetOps, o
   const offCount = (pid) => days.filter((d) => inMonth(d) && codeOf(pid, d) && codeOf(pid, d) !== "light").length;
   const monthName = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
+  // phones: just the time-off form (owner, Dec 2); "Show the full calendar instead" opens the usual page
+  if (phone && !fullCal) {
+    const today = isoOf(new Date());
+    const upcoming = [];
+    roster.forEach((p) => {
+      let run = null;
+      for (let i = 0; i < 42; i++) {
+        const d = days[i], di = isoOf(d);
+        const off = di >= today && codeOf(p.id, d);
+        if (off && !run) run = { a: di, b: di };
+        else if (off) run.b = di;
+        if ((!off || i === 41) && run) { upcoming.push({ key: p.id + run.a, name: p.name, a: run.a, text: run.a === run.b ? niceDay(run.a) : `${niceDay(run.a)} – ${niceDay(run.b)}` }); run = null; }
+      }
+    });
+    upcoming.sort((x, y) => (x.a < y.a ? -1 : 1));
+    const saveRange = (pid, a, b, code) => {
+      const list = [];
+      for (let d = new Date(a + "T00:00:00"); isoOf(d) <= b; d = addDays(d, 1)) list.push({ pid, d: new Date(d), code });
+      setMany(list);
+      return list.length;
+    };
+    return <PhoneTimeOff roster={roster} upcoming={upcoming.slice(0, 15)} onSave={saveRange} onDesktop={() => setFullCal(true)} />;
+  }
   return (
     <div className="ppl">
       <div className="ppl-side">

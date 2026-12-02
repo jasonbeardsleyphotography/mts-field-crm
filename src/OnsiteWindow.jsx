@@ -1894,12 +1894,13 @@ ${combined}`);
           {/* Capture: a 2×2 grid. The short top row (Library, YouTube) is the
               height the full-width Library bar used to be; Camera and Video
               below are unchanged. */}
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:10}}>
+          {/* Library / Camera take ~70% of the width, iPhone Video / Video ~30% — Camera is the big easy tap (owner, Dec 2) */}
+          <div style={{display:"grid",gridTemplateColumns:"7fr 3fr",gap:6,marginTop:10}}>
             <button onClick={()=>scopeLibRef.current?.click()} title="Add a photo or video from your library" style={{padding:"8px 0",borderRadius:8,background:"#121829",border:"1px dashed #34466a",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
               <IconImage size={15} color="#b8cbe2"/><span style={{fontSize:12,color:"#d4e1f0",fontWeight:700}}>Library</span>
             </button>
             <button onClick={iphoneVideo} title="Copy the address and open the iPhone camera in Video mode" style={{padding:"8px 0",borderRadius:8,background:"rgba(255,59,48,.06)",border:"1px dashed rgba(255,107,94,.45)",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
-              <IconVideo size={14} color="#FF8A80"/><span style={{fontSize:12,color:"#FFA49C",fontWeight:700}}>iPhone Video</span>
+              <IconVideo size={13} color="#FF8A80"/><span style={{fontSize:11,color:"#FFA49C",fontWeight:700,whiteSpace:"nowrap"}}>iPhone Video</span>
             </button>
             <button onClick={()=>{flog("card: Camera button tapped", `${scopePhotos.length} photos on card`);setCameraSection("scope");setShowCamera(true);}} style={{padding:"10px 0",borderRadius:8,background:"#121829",border:"1px dashed #34466a",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:5}}>
               <IconCamera size={17} color="#b8cbe2"/><span style={{fontSize:12,color:"#d4e1f0",fontWeight:700}}>Camera</span>
@@ -1927,14 +1928,7 @@ ${combined}`);
                     </button>
                   </div>
                 </div>
-                {/* Zone tag */}
-                <PhotoZoneTag zone={p.zone} onChange={zone => {
-                  updateField(s.id, ex => {
-                    const arr = ex.scopePhotos || ex.photos || [];
-                    return { scopePhotos: arr.map((ph,j) => j===i ? {...ph,zone} : ph) };
-                  }).catch(()=>{});
-                  setScopePhotos(prev => prev.map((ph,j) => j===i ? {...ph,zone} : ph));
-                }} />
+                {/* (Tag zone drop-down removed, owner Dec 2 — any zone already saved on a photo is kept) */}
               </div>
             ))}
           </div>}

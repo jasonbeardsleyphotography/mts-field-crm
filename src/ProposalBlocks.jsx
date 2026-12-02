@@ -18,6 +18,9 @@ import { useTemplateRecipes, setTemplateRecipe } from "./templateRecipes";
    Phase two (owner): assign photos to each line item.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* LINE ITEMS SWITCHED OFF (owner, Dec 2: "not working well — I'll rebuild it in the future"). Only the template picker
+   shows; every line item, recipe and photo link already saved stays on the card untouched. Set true to bring it back. */
+const SHOW_LINE_ITEMS = false;
 const F = "'Oswald',sans-serif";
 const B = "'DM Sans',system-ui,sans-serif";
 const NONE = "";                                   // tpl key for "not on a template yet"
@@ -264,7 +267,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
     const chosen = (templates[cat] || []).filter(Boolean);
     if (!name || chosen.includes(name)) return;
     setTemplates((prev) => ({ ...prev, [cat]: [...(prev[cat] || []).filter(Boolean), name] }));
-    const usual = recipes[name]?.items || [];
+    const usual = SHOW_LINE_ITEMS ? recipes[name]?.items || [] : [];
     if (usual.length) {
       const key = tplKey(cat, name);
       setLineItems((prev) => [...prev, ...usual.map((item) => ({ id: newId(), tpl: key, item, target: "", location: "", qty: 1, notes: "" }))]);
@@ -276,7 +279,8 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
   const removeTemplate = (key) => {
     const cat = tplCat(key), name = tplName(key);
     setTemplates((prev) => ({ ...prev, [cat]: (prev[cat] || []).filter((x) => x && x !== name) }));
-    setLineItems((prev) => prev.filter((it) => !(it.tpl === key && blankRow(it))).map((it) => (it.tpl === key ? { ...it, tpl: undefined } : it)));
+    // with line items switched off, taking a template off leaves every saved line item exactly as it is
+    if (SHOW_LINE_ITEMS) setLineItems((prev) => prev.filter((it) => !(it.tpl === key && blankRow(it))).map((it) => (it.tpl === key ? { ...it, tpl: undefined } : it)));
     setConfirmRemove(null);
   };
   const saveUsual = (key) => {
@@ -292,6 +296,17 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
   const remove = (id) => { setLineItems((prev) => prev.filter((x) => x.id !== id)); setSheet(null); };
 
   const block = (key) => {
+    if (!SHOW_LINE_ITEMS) {
+      // just the chosen template, with ✕ to take it off (line items are switched off for now)
+      if (!key) return null;
+      return (
+        <div key={key} data-block={key} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, margin: "8px 6px 0 0", padding: "4px 6px 4px 11px", borderRadius: 8, background: "rgba(56,189,248,.12)", border: "1px solid rgba(56,189,248,.5)" }}>
+          <span style={{ fontSize: 10, fontWeight: 800, color: "#38bdf8", fontFamily: F, letterSpacing: 0.6 }}>{tplCat(key)}</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "#f0f8ff" }}>{tplName(key)}</span>
+          <button onClick={() => removeTemplate(key)} aria-label={`Remove ${tplName(key)}`} style={{ width: 30, height: 30, borderRadius: 6, background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><IconX size={13} color="#9fc3dd" /></button>
+        </div>
+      );
+    }
     const rows = byTpl[key] || [];
     const sugg = suggestions.filter((sItem) => (sItem.tpl || NONE) === key);
     const name = tplName(key), usual = recipes[name]?.items || [];
@@ -353,7 +368,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
 
   return (
     <div style={{ padding: "10px 16px", borderBottom: "1px solid #1a1f2e" }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", letterSpacing: 1.5, textTransform: "uppercase", fontFamily: F, marginBottom: 6 }}>Proposals — template & line items</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", letterSpacing: 1.5, textTransform: "uppercase", fontFamily: F, marginBottom: 6 }}>{SHOW_LINE_ITEMS ? "Proposals — template & line items" : "Template"}</div>
       <div style={{ display: "flex", gap: 6 }}>
         {Object.entries(SINGLEOPS_TEMPLATES).map(([cat, options]) => {
           const chosen = (templates[cat] || []).filter(Boolean);
@@ -368,7 +383,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       </div>
       {note && <div style={{ marginTop: 8, fontSize: 12.5, color: "#10B981" }}>{note}</div>}
       {blocks.map(block)}
-      {(byTpl[NONE] || []).length > 0 && block(NONE)}
+      {SHOW_LINE_ITEMS && (byTpl[NONE] || []).length > 0 && block(NONE)}
       {/* portal: the card's scroll body is transformed (swipe), which would trap a fixed sheet inside it, under the bars */}
       {sheet && createPortal(
         <LineItemSheet item={sheet.item} blocks={blocks} usual={recipes[tplName(sheet.item.tpl)]?.items || []}
