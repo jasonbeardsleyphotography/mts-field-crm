@@ -236,7 +236,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
     setLineNoFor(null);
   };
   // The card's photos for attaching to proposal line items (ProposalBlocks): key + tile picture + zone.
-  const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "" })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
+  const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "", lineNo: p.lineNo || null })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
   // Measured only when the text changes or the box (re)appears — a stable callback ref, not every render.
   const sizeScopeBox = (el) => {
     if (!el) return;

@@ -244,12 +244,127 @@ function RowMain({ it, onOpen, flagged, attached = [] }) {
   );
 }
 
+/* Template's own line items, as SingleOps builds them (owner will send them, Dec 3). Until a template is listed here,
+   its "standard items" are the ones saved with ★ Save as standard items (template recipes). */
+const templateItems = {};
+/** "01GTC:Risk" → "Risk", "PHC - Boxwood4" → "Boxwood4", "LC 6 + A&C" → "6 + A&C". */
+export const shortTpl = (name) => String(name || "").replace(/^\d*\s*(GTC|PHC|LC)\s*[:\-–]\s*/i, "").replace(/^(LC)\s+/i, "").trim() || name;
+
+/* PROPOSAL BUILDER (owner, Dec 3): tap a template bar → a full-screen page with that proposal's line items, numbered
+   (the numbers match the photos' # numbers), each with − / + quantity and ✕; tap a row for tree / where / note. Below:
+   add line items straight from here — the template's standard items and recent items as one-tap chips, or search the
+   whole SingleOps catalog. Everything is saved on the card as it happens (the same lineItems array as before). */
+function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
+  const [q, setQ] = useState("");
+  const [added, setAdded] = useState("");
+  const [confirmDel, setConfirmDel] = useState(null);
+  const recent = useMemo(readRecent, []);
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const matches = useMemo(() => {
+    const t = q.trim().toLowerCase(); if (t.length < 2) return [];
+    const w = t.split(/\s+/);
+    return SINGLEOPS_ITEMS.filter((i) => { const l = i.toLowerCase(); return w.every((x) => l.includes(x)); }).slice(0, 40);
+  }, [q]);
+  const inCount = (name) => items.filter((it) => it.item === name).length;
+  const add = (name) => { onAdd(name); setAdded(name); setTimeout(() => setAdded((a) => (a === name ? "" : a)), 1600); };
+  const name = tplName(tkey);
+  const recentOnly = recent.items.filter((r) => !standard.includes(r)).slice(0, 10);
+  const chipRow = (list, star) => (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {list.map((m) => {
+        const n = inCount(m);
+        return (
+          <button key={m} onClick={() => add(m)} data-add-item={m}
+                  style={{ ...chip(n > 0, star ? "#F6BF26" : "#38bdf8"), minHeight: 42, fontSize: 13.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontSize: 16, lineHeight: 1 }}>+</span>{m}{n > 0 && <b style={{ fontSize: 11, color: "#7fe0a8" }}>✓{n > 1 ? n : ""}</b>}
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div data-proposal-builder style={{ position: "fixed", inset: 0, zIndex: 350, background: "#0b0f1a", display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", paddingTop: "max(10px, var(--safe-top, 0px), env(safe-area-inset-top))", background: "#0d1220", borderBottom: "1px solid #1f2a44" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8", letterSpacing: 1, fontFamily: F }}>{tplCat(tkey)} PROPOSAL</div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: "#fff", fontFamily: F, letterSpacing: 0.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shortTpl(name)}</div>
+        </div>
+        <button onClick={onClose} style={{ padding: "12px 18px", borderRadius: 12, background: "#10B981", border: "none", color: "#04140d", fontSize: 15, fontWeight: 800, fontFamily: F, letterSpacing: 1, cursor: "pointer" }}>DONE</button>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: "12px 14px", paddingBottom: "max(24px, env(safe-area-inset-bottom))" }}>
+        <div style={label}>Line items on this proposal · {items.length}</div>
+        {!items.length && <div style={{ fontSize: 13, color: "#7d8ca3", padding: "6px 2px 10px", fontFamily: B }}>Nothing yet — add line items below.</div>}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {items.map((it, i) => (
+            <div key={it.id} data-builder-row={it.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 10px", borderRadius: 12, background: "#111727", border: "1px solid #1f2a44" }}>
+              <span style={{ width: 30, height: 30, borderRadius: 15, background: "#F6BF26", color: "#1a1400", fontWeight: 800, fontFamily: F, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }} title="Photos with this # go with this line">{start + i + 1}</span>
+              <button onClick={() => onEdit(it)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+                <span style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: it.item ? "#eef3f9" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
+                <span style={{ display: "block", fontSize: 12.5, color: "#93a3b8", marginTop: 2, fontFamily: B }}>
+                  {[rowText({ ...it, qty: 1 }), it.notes].filter(Boolean).join(" · ") || "Tap to add the tree, where, a note"}{photoCounts[start + i + 1] ? ` · 📷 ${photoCounts[start + i + 1]}` : ""}
+                </span>
+              </button>
+              <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                <button onClick={() => onQty(it, Math.max(1, (Number(it.qty) || 1) - 1))} aria-label="One less" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>−</button>
+                <span style={{ minWidth: 24, textAlign: "center", fontSize: 17, fontWeight: 700, color: "#fff", fontFamily: F }}>{Number(it.qty) || 1}</span>
+                <button onClick={() => onQty(it, (Number(it.qty) || 1) + 1)} aria-label="One more" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>+</button>
+              </span>
+              {confirmDel === it.id ? (
+                <button onClick={() => { onRemove(it.id); setConfirmDel(null); }} style={{ padding: "9px 10px", borderRadius: 9, background: "rgba(200,60,60,.2)", border: "1px solid rgba(200,60,60,.5)", color: "#ff7070", fontSize: 11, fontWeight: 800, cursor: "pointer", fontFamily: F }}>REMOVE?</button>
+              ) : (
+                <button onClick={() => { setConfirmDel(it.id); setTimeout(() => setConfirmDel((c) => (c === it.id ? null : c)), 3500); }} aria-label="Remove" style={{ width: 36, height: 38, borderRadius: 9, background: "transparent", border: "1px solid #2a3550", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><IconX size={14} color="#c08a8a" /></button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div style={{ ...label, marginTop: 22 }}>Add line items</div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 Search the SingleOps catalog — e.g. take down, stump, cable" style={input} />
+        {matches.length > 0 && (
+          <div style={{ marginTop: 8, border: "1px solid #253049", borderRadius: 12, overflow: "hidden" }}>
+            {matches.map((m) => {
+              const n = inCount(m);
+              return (
+                <button key={m} onClick={() => add(m)} data-add-item={m} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "13px 12px", background: "transparent", border: "none", borderBottom: "1px solid #1a2035", color: "#e2e9f2", fontSize: 14.5, cursor: "pointer", fontFamily: B }}>
+                  <span style={{ width: 28, height: 28, borderRadius: 14, background: "rgba(56,189,248,.15)", color: "#7fd3ff", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>+</span>
+                  <span style={{ flex: 1 }}>{m}</span>
+                  {n > 0 && <b style={{ fontSize: 12, color: "#7fe0a8" }}>✓ on it{n > 1 ? ` ×${n}` : ""}</b>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {q.trim().length >= 2 && !matches.length && <div style={{ fontSize: 13, color: "#F6BF26", marginTop: 8 }}>Nothing in the catalog matches “{q}”.</div>}
+        {added && <div style={{ fontSize: 13, color: "#7fe0a8", marginTop: 8, fontFamily: B }}>✓ Added {added}</div>}
+        {q.trim().length < 2 && <>
+          <div style={{ ...label, color: "#d9b54a" }}>Standard for {shortTpl(name)}</div>
+          {standard.length ? chipRow(standard, true) : (
+            <div style={{ fontSize: 12.5, color: "#7d8ca3", fontFamily: B }}>None set yet. Add this template's usual line items, then tap “★ Save as standard items” — next time they're one tap here.</div>
+          )}
+          {recentOnly.length > 0 && <>
+            <div style={label}>Recent</div>
+            {chipRow(recentOnly, false)}
+          </>}
+        </>}
+        {items.some((it) => it.item) && (
+          <button onClick={onSaveStandard} style={{ marginTop: 20, width: "100%", minHeight: 44, borderRadius: 12, background: "transparent", border: "1px solid #3a3a24", color: "#d9c06a", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: B }}>
+            ★ Save as standard items for {shortTpl(name)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function ProposalBlocks({ templates, setTemplates, lineItems, setLineItems, token, photos = [],
                                          suggestions = [], onAccept, onAcceptAll, onDismiss, onFromNotes, fromNotesBusy, fromNotesError }) {
   const recipes = useTemplateRecipes(token);
   const [sheet, setSheet] = useState(null);           // { item, isNew }
   const [confirmRemove, setConfirmRemove] = useState(null);
   const [picker, setPicker] = useState(null);         // line id whose photos are being picked
+  const [building, setBuilding] = useState(null);     // template key whose proposal builder is open
+  // photos per # number (the photo's lineNo), for "📷 n" on each numbered line
+  const photoNoCounts = useMemo(() => { const c = {}; photos.forEach((p) => { if (p.lineNo) c[p.lineNo] = (c[p.lineNo] || 0) + 1; }); return c; }, [photos]);
   // photo key → how many lines use it (for the "already on another line" dot)
   const usedBy = useMemo(() => { const m = {}; lineItems.forEach((li) => (li.photos || []).forEach((k) => { (m[k] = m[k] || new Set()).add(li.id); })); return m; }, [lineItems]);
   const elsewhereFor = (id) => Object.fromEntries(Object.entries(usedBy).filter(([, ids]) => [...ids].some((x) => x !== id)).map(([k]) => [k, true]));
@@ -297,13 +412,22 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
 
   const block = (key) => {
     if (!SHOW_LINE_ITEMS) {
-      // just the chosen template, with ✕ to take it off (line items are switched off for now)
+      // one full-width bar per template (owner, Dec 3): short name, its line-item count; tap = the proposal builder
       if (!key) return null;
+      const n = (byTpl[key] || []).length;
       return (
-        <div key={key} data-block={key} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, margin: "8px 6px 0 0", padding: "4px 6px 4px 11px", borderRadius: 8, background: "rgba(56,189,248,.12)", border: "1px solid rgba(56,189,248,.5)" }}>
-          <span style={{ fontSize: 10, fontWeight: 800, color: "#38bdf8", fontFamily: F, letterSpacing: 0.6 }}>{tplCat(key)}</span>
-          <span style={{ fontSize: 13, fontWeight: 700, color: "#f0f8ff" }}>{tplName(key)}</span>
-          <button onClick={() => removeTemplate(key)} aria-label={`Remove ${tplName(key)}`} style={{ width: 30, height: 30, borderRadius: 6, background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><IconX size={13} color="#9fc3dd" /></button>
+        <div key={key} data-block={key} style={{ display: "flex", alignItems: "stretch", width: "100%", marginTop: 8, borderRadius: 10, background: "rgba(56,189,248,.10)", border: "1px solid rgba(56,189,248,.5)", overflow: "hidden" }}>
+          <button onClick={() => setBuilding(key)} data-open-builder={key} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, padding: "11px 12px", background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
+            <span style={{ fontSize: 10.5, fontWeight: 800, color: "#38bdf8", fontFamily: F, letterSpacing: 0.6, flexShrink: 0 }}>{tplCat(key)}</span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, color: "#f0f8ff", fontFamily: B, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shortTpl(tplName(key))}</span>
+            <span style={{ fontSize: 12, color: n ? "#9ad8ff" : "#7d8ca3", fontFamily: B, whiteSpace: "nowrap" }}>{n ? `${n} item${n === 1 ? "" : "s"}` : "Add items"} ›</span>
+          </button>
+          {confirmRemove === key ? (
+            <button onClick={() => removeTemplate(key)} style={{ padding: "0 12px", background: "rgba(200,60,60,.2)", border: "none", borderLeft: "1px solid rgba(200,60,60,.4)", color: "#ff7070", fontSize: 11, fontWeight: 800, cursor: "pointer", fontFamily: F }}>REMOVE?</button>
+          ) : (
+            <button onClick={() => { setConfirmRemove(key); setTimeout(() => setConfirmRemove((c) => (c === key ? null : c)), 4000); }} aria-label={`Remove ${tplName(key)}`}
+                    style={{ width: 46, background: "transparent", border: "none", borderLeft: "1px solid rgba(56,189,248,.25)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><IconX size={14} color="#9fc3dd" /></button>
+          )}
         </div>
       );
     }
@@ -384,6 +508,18 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       {note && <div style={{ marginTop: 8, fontSize: 12.5, color: "#10B981" }}>{note}</div>}
       {blocks.map(block)}
       {SHOW_LINE_ITEMS && (byTpl[NONE] || []).length > 0 && block(NONE)}
+      {building && blocks.includes(building) && createPortal(
+        <ProposalBuilder tkey={building} items={byTpl[building] || []}
+                         start={blocks.slice(0, blocks.indexOf(building)).reduce((t, k) => t + (byTpl[k] || []).length, 0)}
+                         standard={templateItems[tplName(building)] || recipes[tplName(building)]?.items || []}
+                         photoCounts={photoNoCounts}
+                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: 1, notes: "" }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
+                         onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}
+                         onRemove={(id) => setLineItems((prev) => prev.filter((x) => x.id !== id))}
+                         onEdit={(it) => setSheet({ item: it, isNew: false })}
+                         onSaveStandard={() => saveUsual(building)}
+                         onClose={() => setBuilding(null)} />, document.body
+      )}
       {/* portal: the card's scroll body is transformed (swipe), which would trap a fixed sheet inside it, under the bars */}
       {sheet && createPortal(
         <LineItemSheet item={sheet.item} blocks={blocks} usual={recipes[tplName(sheet.item.tpl)]?.items || []}

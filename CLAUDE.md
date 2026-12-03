@@ -121,6 +121,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   that number, Clear). Saved on the photo as `lineNo` (setPhotoLineNo → updateField by photoKey + state + photo sync); the tile
   then shows the number (yellow) instead of "#". Numbers say, LATER, which line item a photo belongs to (owner's plan for the
   line-item rebuild). A SITE MAP added to the card ("add to card" → addImageToCard) now starts with `planOff: true`.
+- DEC 3 (v157): PROPOSAL BUILDER — with SHOW_LINE_ITEMS off, each picked template is a FULL-WIDTH BAR under the GTC/PHC/LC
+  drop-downs showing only the short name (`shortTpl`: "02GTC:Risk" → "Risk") + "n items ›" + ✕ (two-step REMOVE?). Tapping it opens
+  `ProposalBuilder` (portal, full screen, z 350): numbered rows (CARD-WIDE numbering = earlier blocks' counts + i + 1, the same numbers
+  as the photo "#" `lineNo`; 📷 n = photos with that number), − / + qty, ✕ with confirm, tap a row → LineItemSheet; "Add line items"
+  = catalog search + "Standard for <name>" chips (`templateItems[fullName]` in ProposalBlocks.jsx — EMPTY until the owner sends each
+  template's items — else the saved recipe) + Recent chips; "★ Save as standard items" = saveUsual. Same `lineItems` data as before.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
