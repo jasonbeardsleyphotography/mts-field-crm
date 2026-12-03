@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { IconX, IconSparkles } from "./icons";
 import { SINGLEOPS_ITEMS, SINGLEOPS_TEMPLATES } from "./singleOpsCatalog";
@@ -38,6 +38,9 @@ const tplCat = (key) => String(key || "").split("|")[0];
 const newId = () => `li_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 const blankRow = (it) => !(it.target || "").trim() && !(it.location || "").trim() && !(it.notes || "").trim();
 /** "2 Silver Maple · Back" — how a row reads. */
+// Quantity: new line items start at 0, coupons at 1 (owner, Dec 3). Items saved before then with no qty still read as 1.
+export const defaultQty = (item) => (/coupon/i.test(String(item || "")) ? 1 : 0);
+const qtyOf = (it) => (it.qty === 0 || it.qty === "0" ? 0 : Number(it.qty) || 1);
 const rowText = (it) => [[it.qty > 1 ? it.qty : null, it.target].filter(Boolean).join(" "), it.location].filter(Boolean).join(" · ");
 
 const chip = (on, color = "#38bdf8") => ({
@@ -120,9 +123,9 @@ function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose, photos 
         {/* HOW MANY */}
         <div style={label}>How many</div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button onClick={() => set({ qty: Math.max(1, (Number(it.qty) || 1) - 1) })} aria-label="One less" style={{ width: 52, height: 48, borderRadius: 12, background: "#121829", border: "1px solid #2a3550", color: "#fff", fontSize: 24, cursor: "pointer" }}>−</button>
-          <span style={{ minWidth: 40, textAlign: "center", fontSize: 24, fontWeight: 700, color: "#fff", fontFamily: F }}>{Number(it.qty) || 1}</span>
-          <button onClick={() => set({ qty: (Number(it.qty) || 1) + 1 })} aria-label="One more" style={{ width: 52, height: 48, borderRadius: 12, background: "#121829", border: "1px solid #2a3550", color: "#fff", fontSize: 24, cursor: "pointer" }}>+</button>
+          <button onClick={() => set({ qty: Math.max(0, qtyOf(it) - 1) })} aria-label="One less" style={{ width: 52, height: 48, borderRadius: 12, background: "#121829", border: "1px solid #2a3550", color: "#fff", fontSize: 24, cursor: "pointer" }}>−</button>
+          <span style={{ minWidth: 40, textAlign: "center", fontSize: 24, fontWeight: 700, color: "#fff", fontFamily: F }}>{qtyOf(it)}</span>
+          <button onClick={() => set({ qty: qtyOf(it) + 1 })} aria-label="One more" style={{ width: 52, height: 48, borderRadius: 12, background: "#121829", border: "1px solid #2a3550", color: "#fff", fontSize: 24, cursor: "pointer" }}>+</button>
         </div>
 
         {/* NOTE */}
@@ -145,7 +148,7 @@ function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose, photos 
 
         <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
           {onDelete && <button onClick={onDelete} style={{ padding: "13px 16px", borderRadius: 12, background: "transparent", border: "1px solid rgba(200,80,80,.5)", color: "#ff8a8a", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: F, letterSpacing: 0.5 }}>DELETE</button>}
-          <button onClick={() => onSave({ ...it, qty: Number(it.qty) || 1, target: (it.target || "").trim(), location: (it.location || "").trim(), notes: (it.notes || "").trim() })}
+          <button onClick={() => onSave({ ...it, qty: qtyOf(it), target: (it.target || "").trim(), location: (it.location || "").trim(), notes: (it.notes || "").trim() })}
                   disabled={!it.item && !(it.target || "").trim()}
                   style={{ flex: 1, padding: "13px 0", borderRadius: 12, background: "#10B981", border: "none", color: "#04140d", fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: F, letterSpacing: 1, opacity: !it.item && !(it.target || "").trim() ? 0.4 : 1 }}>SAVE</button>
         </div>
@@ -254,7 +257,64 @@ export const shortTpl = (name) => String(name || "").replace(/^\d*\s*(GTC|PHC|LC
    (the numbers match the photos' # numbers), each with − / + quantity and ✕; tap a row for tree / where / note. Below:
    add line items straight from here — the template's standard items and recent items as one-tap chips, or search the
    whole SingleOps catalog. Everything is saved on the card as it happens (the same lineItems array as before). */
-function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
+// TARGET on each builder row: type, use the keyboard's own mic, or tap 🎤 (speech-to-text where the browser has it).
+// Keeps its own text while typing and saves after a short pause / on leaving the box, so the card isn't
+// re-rendered on every letter.
+const getSR = () => (typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null);
+function TargetField({ value, onCommit }) {
+  const [text, setText] = useState(value);
+  const [listening, setListening] = useState(false);
+  const [hint, setHint] = useState("");
+  const focused = useRef(false);
+  const timer = useRef(null);
+  const recRef = useRef(null);
+  const inputRef = useRef(null);
+  useEffect(() => { if (!focused.current && !recRef.current) setText(value); }, [value]);
+  useEffect(() => () => { clearTimeout(timer.current); try { recRef.current?.abort(); } catch { /* ignore */ } }, []);
+  const commit = (v) => { clearTimeout(timer.current); onCommit(v.trim()); };
+  const change = (v) => { setText(v); clearTimeout(timer.current); timer.current = setTimeout(() => onCommit(v.trim()), 700); };
+  const keyboardMic = () => { setHint("Tap the 🎤 on your keyboard to speak."); inputRef.current?.focus(); setTimeout(() => setHint(""), 4000); };
+  const mic = () => {
+    if (recRef.current) { try { recRef.current.stop(); } catch { /* ignore */ } return; }
+    const SR = getSR();
+    if (!SR) { keyboardMic(); return; }
+    let rec;
+    try { rec = new SR(); } catch { keyboardMic(); return; }
+    const before = text.trim();
+    let heard = "";
+    rec.lang = "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      heard = Array.from(e.results).map((r) => r[0]?.transcript || "").join(" ").trim();
+      setText([before, heard].filter(Boolean).join(" "));
+    };
+    rec.onerror = (e) => { if (e?.error !== "aborted" && e?.error !== "no-speech") keyboardMic(); };
+    rec.onend = () => {
+      recRef.current = null; setListening(false);
+      if (heard) commit([before, heard].filter(Boolean).join(" "));
+    };
+    recRef.current = rec; setListening(true); setHint("");
+    try { rec.start(); } catch { recRef.current = null; setListening(false); keyboardMic(); }
+  };
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <input ref={inputRef} value={text} data-target-input placeholder="Target — e.g. Silver Maple"
+               onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; commit(text); }}
+               onChange={(e) => change(e.target.value)} enterKeyHint="done"
+               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+               style={{ ...input, flex: 1, minWidth: 0, padding: "9px 11px" }} />
+        <button onClick={mic} aria-label={listening ? "Stop listening" : "Speak the target"} data-target-mic
+                style={{ width: 44, height: 42, flexShrink: 0, borderRadius: 10, cursor: "pointer", fontSize: 19,
+                         background: listening ? "rgba(239,68,68,.25)" : "#161c2c", border: `1px solid ${listening ? "#ef4444" : "#2a3550"}` }}>
+          {listening ? "■" : "🎤"}
+        </button>
+      </div>
+      {(listening || hint) && <div style={{ fontSize: 12, color: listening ? "#fca5a5" : "#93a3b8", marginTop: 4, fontFamily: B }}>{listening ? "Listening… tap ■ when done" : hint}</div>}
+    </div>
+  );
+}
+
+function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState("");
   const [confirmDel, setConfirmDel] = useState(null);
@@ -296,24 +356,27 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onRem
         {!items.length && <div style={{ fontSize: 13, color: "#7d8ca3", padding: "6px 2px 10px", fontFamily: B }}>Nothing yet — add line items below.</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {items.map((it, i) => (
-            <div key={it.id} data-builder-row={it.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 10px", borderRadius: 12, background: "#111727", border: "1px solid #1f2a44" }}>
+            <div key={it.id} data-builder-row={it.id} style={{ padding: "10px 10px", borderRadius: 12, background: "#111727", border: "1px solid #1f2a44" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ width: 30, height: 30, borderRadius: 15, background: "#F6BF26", color: "#1a1400", fontWeight: 800, fontFamily: F, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }} title="Photos with this # go with this line">{start + i + 1}</span>
               <button onClick={() => onEdit(it)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
                 <span style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: it.item ? "#eef3f9" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
                 <span style={{ display: "block", fontSize: 12.5, color: "#93a3b8", marginTop: 2, fontFamily: B }}>
-                  {[rowText({ ...it, qty: 1 }), it.notes].filter(Boolean).join(" · ") || "Tap to add the tree, where, a note"}{photoCounts[start + i + 1] ? ` · 📷 ${photoCounts[start + i + 1]}` : ""}
+                  {[it.location, it.notes].filter(Boolean).join(" · ") || "Tap for where + a note"}{photoCounts[start + i + 1] ? ` · 📷 ${photoCounts[start + i + 1]}` : ""}
                 </span>
               </button>
               <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                <button onClick={() => onQty(it, Math.max(1, (Number(it.qty) || 1) - 1))} aria-label="One less" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>−</button>
-                <span style={{ minWidth: 24, textAlign: "center", fontSize: 17, fontWeight: 700, color: "#fff", fontFamily: F }}>{Number(it.qty) || 1}</span>
-                <button onClick={() => onQty(it, (Number(it.qty) || 1) + 1)} aria-label="One more" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>+</button>
+                <button onClick={() => onQty(it, Math.max(0, qtyOf(it) - 1))} aria-label="One less" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>−</button>
+                <span style={{ minWidth: 24, textAlign: "center", fontSize: 17, fontWeight: 700, color: "#fff", fontFamily: F, opacity: qtyOf(it) ? 1 : 0.45 }} data-qty>{qtyOf(it)}</span>
+                <button onClick={() => onQty(it, qtyOf(it) + 1)} aria-label="One more" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>+</button>
               </span>
               {confirmDel === it.id ? (
                 <button onClick={() => { onRemove(it.id); setConfirmDel(null); }} style={{ padding: "9px 10px", borderRadius: 9, background: "rgba(200,60,60,.2)", border: "1px solid rgba(200,60,60,.5)", color: "#ff7070", fontSize: 11, fontWeight: 800, cursor: "pointer", fontFamily: F }}>REMOVE?</button>
               ) : (
                 <button onClick={() => { setConfirmDel(it.id); setTimeout(() => setConfirmDel((c) => (c === it.id ? null : c)), 3500); }} aria-label="Remove" style={{ width: 36, height: 38, borderRadius: 9, background: "transparent", border: "1px solid #2a3550", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><IconX size={14} color="#c08a8a" /></button>
               )}
+            </div>
+            <TargetField value={it.target || ""} onCommit={(v) => onTarget(it, v)} />
             </div>
           ))}
         </div>
@@ -385,7 +448,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
     const usual = SHOW_LINE_ITEMS ? recipes[name]?.items || [] : [];
     if (usual.length) {
       const key = tplKey(cat, name);
-      setLineItems((prev) => [...prev, ...usual.map((item) => ({ id: newId(), tpl: key, item, target: "", location: "", qty: 1, notes: "" }))]);
+      setLineItems((prev) => [...prev, ...usual.map((item) => ({ id: newId(), tpl: key, item, target: "", location: "", qty: defaultQty(item), notes: "" }))]);
       flash(`Added ${usual.length} usual item${usual.length === 1 ? "" : "s"} for ${name} — fill in the trees.`);
     }
   };
@@ -513,8 +576,9 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
                          start={blocks.slice(0, blocks.indexOf(building)).reduce((t, k) => t + (byTpl[k] || []).length, 0)}
                          standard={templateItems[tplName(building)] || recipes[tplName(building)]?.items || []}
                          photoCounts={photoNoCounts}
-                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: 1, notes: "" }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
+                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "" }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
                          onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}
+                         onTarget={(it, target) => setLineItems((prev) => prev.map((x) => (x.id === it.id && (x.target || "") !== target ? { ...x, target } : x)))}
                          onRemove={(id) => setLineItems((prev) => prev.filter((x) => x.id !== id))}
                          onEdit={(it) => setSheet({ item: it, isNew: false })}
                          onSaveStandard={() => saveUsual(building)}

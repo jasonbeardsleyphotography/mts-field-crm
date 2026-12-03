@@ -127,6 +127,10 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   as the photo "#" `lineNo`; 📷 n = photos with that number), − / + qty, ✕ with confirm, tap a row → LineItemSheet; "Add line items"
   = catalog search + "Standard for <name>" chips (`templateItems[fullName]` in ProposalBlocks.jsx — EMPTY until the owner sends each
   template's items — else the saved recipe) + Recent chips; "★ Save as standard items" = saveUsual. Same `lineItems` data as before.
+- DEC 3 (v158): builder rows: QTY starts at 0, COUPONS at 1 (`defaultQty`: /coupon/i); − goes down to 0; old items with no qty still
+  read as 1 (`qtyOf`). Each row has a TARGET box (`TargetField`: own text while typing, saved after 0.7 s / on leaving the box) + 🎤
+  = browser speech-to-text (webkitSpeechRecognition, appended to the text); if the browser has none or refuses (iOS Home Screen
+  apps may), it focuses the box and says "Tap the 🎤 on your keyboard". Untested on a real iPhone at ship time.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
