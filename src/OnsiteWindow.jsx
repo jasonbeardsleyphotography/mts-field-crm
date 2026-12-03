@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import PhotoMarkup from "./PhotoMarkup";
 import CameraView from "./CameraView";
 import SitePlanPanel from "./SitePlanPanel";
@@ -91,6 +92,44 @@ function resolveCatalogItem(name) {
 
 const ZONES = ["Front", "Back", "Tree", "Other"];
 const ZONE_COLORS = { Front:"#3B82F6", Back:"#8B5CF6", Tree:"#10B981", Other:"#F6BF26" };
+
+/* LINE NUMBER PER PHOTO (owner, Dec 3): the photo's bottom-left button picks a number (1, 2, 3…) that says, later,
+   which line item the photo belongs to. Saved on the photo as `lineNo`. A big, simple pop-up of number buttons.
+   Rendered through a portal: the card's scroll body is transformed (swipe), which would trap a fixed pop-up. */
+const LINE_NOS = Array.from({ length: 20 }, (_, i) => i + 1);
+function LineNoPicker({ photo, counts, onPick, onClose }) {
+  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const cur = photo.lineNo || null;
+  return createPortal(
+    <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:400,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+      <div onClick={e => e.stopPropagation()} data-lineno-picker
+        style={{width:"100%",maxWidth:520,background:"#0f1320",borderTop:"1px solid #2a3550",borderRadius:"18px 18px 0 0",padding:"14px 16px",paddingBottom:"max(18px, env(safe-area-inset-bottom))",boxShadow:"0 -10px 40px rgba(0,0,0,.6)"}}>
+        <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
+          <img src={tileSrc(photo)} alt="" style={{width:56,height:56,borderRadius:10,objectFit:"cover",border:"1px solid #2a3550"}} />
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:16,fontWeight:700,color:"#fff",fontFamily:"'Oswald',sans-serif",letterSpacing:1,textTransform:"uppercase"}}>Line item number</div>
+            <div style={{fontSize:12.5,color:"#8fa3bb",fontFamily:"'DM Sans',system-ui,sans-serif"}}>Which line item is this photo for?</div>
+          </div>
+          <button onClick={onClose} aria-label="Close" style={{width:42,height:42,borderRadius:12,background:"transparent",border:"1px solid #2a3550",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><IconX size={16} color="#c8d4e4"/></button>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(5, 1fr)",gap:8}}>
+          {LINE_NOS.map(n => (
+            <button key={n} data-lineno={n} onClick={() => onPick(n)}
+              style={{position:"relative",height:56,borderRadius:12,cursor:"pointer",fontSize:22,fontWeight:800,fontFamily:"'Oswald',sans-serif",
+                      background: cur === n ? "#F6BF26" : "#161c2c", color: cur === n ? "#1a1400" : "#e6edf6",
+                      border:`1.5px solid ${cur === n ? "#F6BF26" : counts[n] ? "rgba(246,191,38,.45)" : "#2a3550"}`}}>
+              {n}
+              {counts[n] > 0 && cur !== n && <span style={{position:"absolute",top:4,right:6,fontSize:10,fontWeight:700,color:"#d9b54a"}}>{counts[n]}</span>}
+            </button>
+          ))}
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:8,marginTop:12}}>
+          <span style={{flex:1,fontSize:11.5,color:"#7d8ca3",fontFamily:"'DM Sans',system-ui,sans-serif"}}>A small number in a corner = photos already on that line.</span>
+          {cur && <button onClick={() => onPick(null)} style={{padding:"11px 16px",borderRadius:10,background:"transparent",border:"1px solid rgba(200,80,80,.5)",color:"#ff8a8a",fontSize:13,fontWeight:700,cursor:"pointer"}}>Clear</button>}
+        </div>
+      </div>
+    </div>, document.body);
+}
 
 function PhotoZoneTag({ zone, onChange }) {
   const [open, setOpen] = useState(false);
@@ -186,6 +225,16 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   const [videoUrls, setVideoUrls] = useState(fd.videoUrls || (fd.videoUrl ? [fd.videoUrl] : []));
   const [audioClips, setAudioClips] = useState(fd.audioClips || []);
   // Scope box: about half its old height when short, and grows to fit what's written (owner, Dec 1).
+  // the photo whose line-item number is being picked (key), and how many photos each number already has
+  const [lineNoFor, setLineNoFor] = useState(null);
+  const lineNoCounts = useMemo(() => { const c = {}; scopePhotos.forEach(p => { if (p.lineNo) c[p.lineNo] = (c[p.lineNo] || 0) + 1; }); return c; }, [scopePhotos]);
+  const setPhotoLineNo = (key, n) => {
+    const apply = (list) => list.map(ph => photoKey(ph) === key ? (n ? { ...ph, lineNo: n } : (({ lineNo, ...rest }) => rest)(ph)) : ph);   // eslint-disable-line no-unused-vars
+    updateField(s.id, ex => ({ scopePhotos: apply(ex.scopePhotos || ex.photos || []) })).catch(() => {});
+    setScopePhotos(prev => apply(prev));
+    markStopForPhotoSync(s.id);
+    setLineNoFor(null);
+  };
   // The card's photos for attaching to proposal line items (ProposalBlocks): key + tile picture + zone.
   const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "" })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
   // Measured only when the text changes or the box (re)appears — a stable callback ref, not every render.
@@ -493,7 +542,8 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   // loss. This is what the retired parcel screen's "Add to Card" did.
   const addImageToCard = useCallback(async (rawDataUrl) => {
     const dataUrl = await downscaleDataUrl(rawDataUrl);
-    const photo = { dataUrl, ts: Date.now(), id: newPhotoId() };
+    // a site map added to the card starts OFF the site plan (owner, Dec 3) — it IS the plan, not a photo to pin on it
+    const photo = { dataUrl, ts: Date.now(), id: newPhotoId(), planOff: true };
     try {
       await updateField(s.id, (existing) => ({
         scopePhotos: sortPhotosByTs([...(existing.scopePhotos || existing.photos || []), photo]),
@@ -1918,7 +1968,12 @@ ${combined}`);
                   <img src={tileSrc(p)} alt="" onClick={() => {setMarkupIdx(i);setMarkupSection("scope");}} style={{width:"100%",height:"100%",objectFit:"cover",cursor:"pointer"}} />
                   <button onClick={e=>{e.stopPropagation();removeScopePhoto(i);}} style={{position:"absolute",top:4,right:4,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.7)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><IconX size={12} color="#ff6666"/></button>
                   <div style={{position:"absolute",bottom:4,left:4,display:"flex",gap:4}}>
-                    <div onClick={()=>{setMarkupIdx(i);setMarkupSection("scope");}} style={{padding:"5px 10px",borderRadius:6,background:"rgba(0,0,0,.7)",cursor:"pointer"}}><IconPen size={12} color="#ccc"/></div>
+                    {/* line-item number (owner, Dec 3) — replaced the ✎ button (tap the photo itself to mark it up) */}
+                    <button onClick={e=>{e.stopPropagation();setLineNoFor(photoKey(p));}} data-lineno-btn title={p.lineNo ? `Line item ${p.lineNo} — tap to change` : "Which line item is this photo for?"}
+                      style={{minWidth:p.lineNo?30:undefined,padding:p.lineNo?"3px 9px":"5px 10px",borderRadius:6,border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",
+                              background:p.lineNo?"#F6BF26":"rgba(0,0,0,.7)",color:p.lineNo?"#1a1400":"#ccc",fontSize:14,fontWeight:800,fontFamily:"'Oswald',sans-serif"}}>
+                      {p.lineNo ? p.lineNo : <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth={2.2} strokeLinecap="round"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>}
+                    </button>
                     <button onClick={e=>{e.stopPropagation(); if (prefersShareSheet()) sharePhoto(p,i+1,`scope_${i}`); else downloadPhoto(p,shareFileName(i+1, p),`scope_${i}`);}} disabled={dlSet.has(`scope_${i}`)} title="Download photo" style={{padding:"5px 10px",borderRadius:6,background:"rgba(0,0,0,.7)",border:"none",cursor:"pointer",opacity:dlSet.has(`scope_${i}`)?0.5:1}}><IconDownload size={13} color="#ccc"/></button>
                     {/* On/off for the exported Site Plan */}
                     <button onClick={e=>{e.stopPropagation();togglePhotoOnPlan("scope", i);}}
@@ -2178,6 +2233,10 @@ ${combined}`);
       {/* Extension slot rendered just above the sticky bar — Pipeline uses
           this for its "Move back to Route" action, which has no Route
           equivalent (a Route stop is already in Route). Null there. */}
+      {lineNoFor && scopePhotos.some(ph => photoKey(ph) === lineNoFor) && (
+        <LineNoPicker photo={scopePhotos.find(ph => photoKey(ph) === lineNoFor)} counts={lineNoCounts}
+          onPick={(n) => setPhotoLineNo(lineNoFor, n)} onClose={() => setLineNoFor(null)} />
+      )}
       {bottomExtra && (
         <div style={{flexShrink:0,padding:"8px 16px 0",background:"#0d0f18"}}>
           {bottomExtra}

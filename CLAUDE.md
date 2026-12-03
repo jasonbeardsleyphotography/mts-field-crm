@@ -116,6 +116,11 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   Proposals area (`SHOW_LINE_ITEMS = false` at the top of ProposalBlocks.jsx — owner: "not working well, I'll rebuild it"):
   only the template picker + chips show, recipes don't auto-add, removing a template never touches saved line items; all
   line-item / recipe / photo data stays on the cards. Flip the flag to bring the blocks back.
+- DEC 3 (v156): PHOTO LINE NUMBER — the ✎ button on each scope photo tile is GONE (tap the photo itself to mark it up); in its
+  place a "#" button opens `LineNoPicker` (bottom sheet via portal: 1–20 big number buttons, a small count = photos already on
+  that number, Clear). Saved on the photo as `lineNo` (setPhotoLineNo → updateField by photoKey + state + photo sync); the tile
+  then shows the number (yellow) instead of "#". Numbers say, LATER, which line item a photo belongs to (owner's plan for the
+  line-item rebuild). A SITE MAP added to the card ("add to card" → addImageToCard) now starts with `planOff: true`.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
