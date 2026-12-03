@@ -136,6 +136,11 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   ORDER — ▲ / ▼ beside each line number move it within its proposal. Stored as `ord` on each line item (the sync merge
   does NOT keep array order, so array position can't be trusted): byTpl sorts by `ord`, else array index; a move renumbers the
   block 0..n-1; new items get ord = Date.now() (= last). Photo "#" numbers are NOT moved with a line (they stay on the number).
+- DEC 3 (v160): TEMPLATE LINE ITEMS LOADED — `templateItems` in ProposalBlocks.jsx = every SingleOps template's item names, read
+  from SingleOps (+ → Proposal → Use Template; the item GROUP names, e.g. "Tree Take Down (With wood removal)", "$300 Coupon Group";
+  names only, no prices — the repo is public). Picking a template now ADDS those rows at once even with SHOW_LINE_ITEMS off (qty 0,
+  coupons 1); removing it drops only its untouched rows. 4 new templates added to SINGLEOPS_TEMPLATES (01GTC:RMVL, 02GTC:Rejuvination,
+  Restoration, Shear); 4 item names added to SINGLEOPS_ITEMS. PHC - Blank has no items. Re-read SingleOps when templates change.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on

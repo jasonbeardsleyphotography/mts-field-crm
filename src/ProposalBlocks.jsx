@@ -248,9 +248,41 @@ function RowMain({ it, onOpen, flagged, attached = [] }) {
   );
 }
 
-/* Template's own line items, as SingleOps builds them (owner will send them, Dec 3). Until a template is listed here,
-   its "standard items" are the ones saved with ★ Save as standard items (template recipes). */
-const templateItems = {};
+/* Template's own line items — the item NAMES SingleOps puts on a proposal made from each template (read from SingleOps,
+   + → Proposal → Use Template, Dec 3; names only, no prices). Picking a template on a card adds these as rows straight
+   away (qty 0, coupons 1). A template not listed here falls back to the items saved with ★ Save as standard items. */
+export const templateItems = {
+  "PHC - Blank": [],
+  "02GTC:Shape": ["Size and Shape Hand Pruning", "$300 Coupon Group"],
+  "02GTC:Clearance": ["Clearance Pruning", "$300 Coupon Group"],
+  "01GTC:Stump50": ["Stump Grinding", "$50 Coupon Group"],
+  "02GTC:Risk": ["Risk Reduction Pruning", "$300 Coupon Group"],
+  "LC 6 + A&C": ["LAWN CARE - April - Plus Pre-Emergent", "LAWN CARE - May - Plus Pre-Emergent", "LAWN CARE - June - Plus Grub Control", "LAWN CARE - July - Plus Carbon", "LAWN CARE - September", "LAWN CARE - October", "NYSDEC", "LAWN CARE -  August - Aeration", "LAWN CARE - August - Compost"],
+  "PHC - BTM4": ["APRIL - FOLIAR - Dormant Insects/Mites", "MAY - FOLIAR - Caterpillar", "JULY - FOLIAR - Caterpillar", "SEPTEMBER - FOLIAR - Caterpillar", "NYSDEC"],
+  "PHC - Needlecast3": ["MAY - FOLIAR - Needlecast Treatment 1", "MAY - FOLIAR - Needlecast Treatment 2", "JUNE - FOLIAR - Needlecast Treatment 3", "NYSDEC"],
+  "01GTC:RMVL": ["Tree Take Down (With wood removal)", "$300 Coupon Group"],
+  "01GTC:RMVL Existing Debris": ["Tree Take Down (With wood removal)", "$300 Coupon Group"],
+  "01GTC:RMVL Without Wood": ["Tree Take Down (Without wood removal)", "$300 Coupon Group"],
+  "01GTC:RMVL/GRND": ["Tree Take Down (With wood removal)", "$300 Coupon Group", "Stump Grinding"],
+  "01GTC:RMVL/GRND/DEBRIS": ["Tree Take Down (With wood removal)", "$300 Coupon Group", "Stump Grinding", "Stump Debris Removal"],
+  "01GTC:RMVL/GRND/DEBRIS/SEED": ["Tree Take Down (With wood removal)", "$300 Coupon Group", "Stump Grinding", "Stump Debris Removal", "Soil and Seed Installation"],
+  "01GTC:Stump300": ["Stump Grinding", "$300 Coupon Group"],
+  "02GTC:Rejuvination": ["Rejuvenation Pruning", "Rejuvenation Pruning"],
+  "02GTC:Restoration": ["Restoration Pruning", "$300 Coupon Group"],
+  "02GTC:Shear": ["Size and Shape Shearing", "$300 Coupon Group"],
+  "02GTC:Structural": ["Structural Improvement Pruning", "$300 Coupon Group"],
+  "03GTC:Emergency Service": ["*EMERGENCY TREE SERVICES*", "$300 Coupon Group"],
+  "03GTC:HMI": ["*EMERGENCY TREE SERVICES*", "$300 Coupon Group"],
+  "03GTC:Priority Service": ["*PRIORITY TREE SERVICES*", "$300 Coupon Group"],
+  "LC Pesticide Free": ["PESTICIDE FREE LAWN CARE - April", "PESTICIDE FREE LAWN CARE - May", "PESTICIDE FREE LAWN CARE - June", "PESTICIDE FREE LAWN CARE - July Plus Carbon", "PESTICIDE FREE LAWN CARE - August Plus Carbon", "PESTICIDE FREE LAWN CARE - September", "PESTICIDE FREE LAWN CARE - October"],
+  "PHC - Boxwood4": ["APRIL - SOIL SYSTEMIC - Insects/Mites", "MAY - FOLIAR - Mites", "JUNE - FOLIAR - Insects", "SEPTEMBER - FOLIAR - Dormant Insects/Mites", "NYSDEC"],
+  "PHC - Canker": ["JULY - BARK DRENCH - Disease Treatment", "AUGUST - BARK DRENCH - Disease Treatment", "NYSDEC"],
+  "PHC - Disease3": ["MARCH - FOLIAR - Deciduous Disease 1", "APRIL - FOLIAR - Deciduous Disease 2", "APRIL - FOLIAR - Deciduous Disease 3", "NYSDEC"],
+  "TICK + MOSQUITO - MARCH - NOV": ["MARCH - Tick and Mosquito", "APRIL - Tick and Mosquito", "MAY - Tick and Mosquito", "JUNE - Tick and Mosquito", "JULY - Tick and Mosquito", "AUGUST - Tick and Mosquito", "SEPTEMBER - Tick and Mosquito", "OCTOBER - Tick and Mosquito", "NOVEMBER - Tick and Mosquito", "NYSDEC"],
+  "TICK + MOSQUITO - MAY - SEPTEMBER": ["MAY - Tick and Mosquito", "JUNE - Tick and Mosquito", "JULY - Tick and Mosquito", "AUGUST - Tick and Mosquito", "SEPTEMBER - Tick and Mosquito", "NYSDEC"]
+};
+// SingleOps sometimes stores a template name with a trailing space ("TICK + MOSQUITO - MARCH - NOV ").
+const tplItemsFor = (name) => templateItems[String(name || "").trim()];
 /** "01GTC:Risk" → "Risk", "PHC - Boxwood4" → "Boxwood4", "LC 6 + A&C" → "6 + A&C". */
 export const shortTpl = (name) => String(name || "").replace(/^\d*\s*(GTC|PHC|LC)\s*[:\-–]\s*/i, "").replace(/^(LC)\s+/i, "").trim() || name;
 
@@ -499,11 +531,13 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
     const chosen = (templates[cat] || []).filter(Boolean);
     if (!name || chosen.includes(name)) return;
     setTemplates((prev) => ({ ...prev, [cat]: [...(prev[cat] || []).filter(Boolean), name] }));
-    const usual = SHOW_LINE_ITEMS ? recipes[name]?.items || [] : [];
+    // the template's own SingleOps items always load (owner, Dec 3); saved recipes only while the old blocks are on
+    const usual = tplItemsFor(name) || (SHOW_LINE_ITEMS ? recipes[name]?.items || [] : []);
     if (usual.length) {
       const key = tplKey(cat, name);
-      setLineItems((prev) => [...prev, ...usual.map((item) => ({ id: newId(), tpl: key, item, target: "", location: "", qty: defaultQty(item), notes: "" }))]);
-      flash(`Added ${usual.length} usual item${usual.length === 1 ? "" : "s"} for ${name} — fill in the trees.`);
+      const at = Date.now();
+      setLineItems((prev) => [...prev, ...usual.map((item, i) => ({ id: newId(), tpl: key, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: at + i }))]);
+      flash(`Added ${usual.length} line item${usual.length === 1 ? "" : "s"} from ${shortTpl(name)}.`);
     }
   };
   // Removing a template never loses work: rows you filled in move to "Not on a template yet";
@@ -513,6 +547,8 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
     setTemplates((prev) => ({ ...prev, [cat]: (prev[cat] || []).filter((x) => x && x !== name) }));
     // with line items switched off, taking a template off leaves every saved line item exactly as it is
     if (SHOW_LINE_ITEMS) setLineItems((prev) => prev.filter((it) => !(it.tpl === key && blankRow(it))).map((it) => (it.tpl === key ? { ...it, tpl: undefined } : it)));
+    // with blocks off: only the template's own rows that were never touched go (no target/where/note, qty unchanged, no photos)
+    else setLineItems((prev) => prev.filter((it) => !(it.tpl === key && blankRow(it) && !(it.photos || []).length && (it.qty ?? 0) === defaultQty(it.item))));
     setConfirmRemove(null);
   };
   const saveUsual = (key) => {
@@ -628,7 +664,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       {building && blocks.includes(building) && createPortal(
         <ProposalBuilder tkey={building} items={byTpl[building] || []}
                          start={blocks.slice(0, blocks.indexOf(building)).reduce((t, k) => t + (byTpl[k] || []).length, 0)}
-                         standard={templateItems[tplName(building)] || recipes[tplName(building)]?.items || []}
+                         standard={[...new Set(tplItemsFor(tplName(building)) || [])].length ? [...new Set(tplItemsFor(tplName(building)))] : recipes[tplName(building)]?.items || []}
                          photoCounts={photoNoCounts}
                          onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: Date.now() }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
                          onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}

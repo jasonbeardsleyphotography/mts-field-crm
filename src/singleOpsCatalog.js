@@ -10,6 +10,11 @@
 
 // 451 unique billable items, deduplicated, from the SingleOps item groups export.
 export const SINGLEOPS_ITEMS = [
+  // on SingleOps templates (Dec 3) but missing from the older export:
+  "*PRIORITY TREE SERVICES*",
+  "APRIL - SOIL SYSTEMIC - Insects/Mites",
+  "Soil and Seed Installation",
+  "Stump Debris Removal",
   "$300 Coupon Group",
   "$50 Coupon Group",
   "*EMERGENCY TREE SERVICES*",
@@ -803,6 +808,7 @@ export function jobTagColor(tag) {
 // Grouped GTC (general tree care) / PHC (plant health care) / LC (lawn care).
 export const SINGLEOPS_TEMPLATES = {
   GTC: [
+    "01GTC:RMVL",
     "01GTC:RMVL Existing Debris",
     "01GTC:RMVL Without Wood",
     "01GTC:RMVL/GRND",
@@ -811,8 +817,11 @@ export const SINGLEOPS_TEMPLATES = {
     "01GTC:Stump300",
     "01GTC:Stump50",
     "02GTC:Clearance",
+    "02GTC:Rejuvination",
+    "02GTC:Restoration",
     "02GTC:Risk",
     "02GTC:Shape",
+    "02GTC:Shear",
     "02GTC:Structural",
     "03GTC:Emergency Service",
     "03GTC:HMI",
