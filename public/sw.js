@@ -1,3 +1,4 @@
+// v159: Proposal builder: tap the quantity for a big number pad; ▲ ▼ move line items up and down.
 // v158: Proposal builder: quantity starts at 0 (coupons 1); Target box with a mic on every line item.
 // v157: Field card: templates show as full-width bars with the short name; tapping one opens a full-screen proposal builder.
 // v156: Field card: photo "#" button picks a line-item number (replaces the edit pen); site maps added to the card start off the site plan.
@@ -201,7 +202,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v158";
+const CACHE = "mts-field-v159";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

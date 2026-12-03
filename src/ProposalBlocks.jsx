@@ -41,6 +41,7 @@ const blankRow = (it) => !(it.target || "").trim() && !(it.location || "").trim(
 // Quantity: new line items start at 0, coupons at 1 (owner, Dec 3). Items saved before then with no qty still read as 1.
 export const defaultQty = (item) => (/coupon/i.test(String(item || "")) ? 1 : 0);
 const qtyOf = (it) => (it.qty === 0 || it.qty === "0" ? 0 : Number(it.qty) || 1);
+const arrowBtn = { width: 30, height: 24, borderRadius: 7, background: "#161c2c", border: "1px solid #2a3550", color: "#9fb3c8", fontSize: 10, lineHeight: 1, padding: 0, cursor: "pointer" };
 const rowText = (it) => [[it.qty > 1 ? it.qty : null, it.target].filter(Boolean).join(" "), it.location].filter(Boolean).join(" · ");
 
 const chip = (on, color = "#38bdf8") => ({
@@ -314,10 +315,49 @@ function TargetField({ value, onCommit }) {
   );
 }
 
-function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
+// QUANTITY PAD (owner, Dec 3: "I need to go from 3 up to 72 quite frequently"): tap the number → big keypad.
+// The first key REPLACES the old number (3 → tap 7, 2 → 72); quick buttons set a common amount at once.
+function QtyPad({ item, value, onSet, onClose }) {
+  const [txt, setTxt] = useState(String(value));
+  const [fresh, setFresh] = useState(true);
+  const press = (d) => { setTxt((t) => { const n = (fresh || t === "0" ? "" : t) + d; return n.slice(0, 5); }); setFresh(false); };
+  const back = () => { setFresh(false); setTxt((t) => (t.length > 1 ? t.slice(0, -1) : "0")); };
+  const n = Math.max(0, parseInt(txt, 10) || 0);
+  useEffect(() => {
+    const k = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === "Backspace") back(); else if (e.key === "Enter") onSet(n); else if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  });
+  const key = { height: 62, borderRadius: 14, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 26, fontWeight: 700, fontFamily: F, cursor: "pointer" };
+  return (
+    <div data-qty-pad onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: "#0d1220", borderTop: "1px solid #253049", borderRadius: "18px 18px 0 0", padding: "14px 14px", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+        <div style={{ fontSize: 12.5, color: "#93a3b8", fontFamily: B, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Quantity · {item}</div>
+        <div data-pad-value style={{ fontSize: 44, fontWeight: 800, color: fresh ? "#7d8ca3" : "#fff", fontFamily: F, textAlign: "center", margin: "4px 0 10px" }}>{n}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginBottom: 10 }}>
+          {[5, 10, 15, 20, 25, 50, 100].map((q) => (
+            <button key={q} onClick={() => onSet(q)} style={{ height: 40, borderRadius: 10, background: "rgba(56,189,248,.12)", border: "1px solid #2a4a66", color: "#bfe6ff", fontSize: 14, fontWeight: 700, fontFamily: F, cursor: "pointer", padding: 0 }}>{q}</button>
+          ))}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} data-pad-key={d} onClick={() => press(d)} style={key}>{d}</button>)}
+          <button onClick={() => { setTxt("0"); setFresh(false); }} style={{ ...key, fontSize: 16, color: "#c8d4e4" }}>Clear</button>
+          <button data-pad-key="0" onClick={() => press("0")} style={key}>0</button>
+          <button onClick={back} aria-label="Delete a digit" style={{ ...key, fontSize: 22 }}>⌫</button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8, marginTop: 10 }}>
+          <button onClick={onClose} style={{ height: 54, borderRadius: 14, background: "transparent", border: "1px solid #2a3550", color: "#c8d4e4", fontSize: 15, fontWeight: 700, fontFamily: B, cursor: "pointer" }}>Cancel</button>
+          <button data-pad-set onClick={() => onSet(n)} style={{ height: 54, borderRadius: 14, background: "#10B981", border: "none", color: "#04140d", fontSize: 17, fontWeight: 800, fontFamily: F, letterSpacing: 1, cursor: "pointer" }}>SET {n}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState("");
   const [confirmDel, setConfirmDel] = useState(null);
+  const [padFor, setPadFor] = useState(null);   // line item whose quantity pad is open
   const recent = useMemo(readRecent, []);
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const matches = useMemo(() => {
@@ -358,7 +398,13 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onTar
           {items.map((it, i) => (
             <div key={it.id} data-builder-row={it.id} style={{ padding: "10px 10px", borderRadius: 12, background: "#111727", border: "1px solid #1f2a44" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ width: 30, height: 30, borderRadius: 15, background: "#F6BF26", color: "#1a1400", fontWeight: 800, fontFamily: F, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }} title="Photos with this # go with this line">{start + i + 1}</span>
+              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                <button onClick={() => onMove(it, -1)} disabled={i === 0} aria-label="Move up" data-move-up
+                        style={{ ...arrowBtn, opacity: i === 0 ? 0.25 : 1 }}>▲</button>
+                <span style={{ width: 30, height: 30, borderRadius: 15, background: "#F6BF26", color: "#1a1400", fontWeight: 800, fontFamily: F, display: "flex", alignItems: "center", justifyContent: "center" }} title="Photos with this # go with this line">{start + i + 1}</span>
+                <button onClick={() => onMove(it, 1)} disabled={i === items.length - 1} aria-label="Move down" data-move-down
+                        style={{ ...arrowBtn, opacity: i === items.length - 1 ? 0.25 : 1 }}>▼</button>
+              </span>
               <button onClick={() => onEdit(it)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
                 <span style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: it.item ? "#eef3f9" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
                 <span style={{ display: "block", fontSize: 12.5, color: "#93a3b8", marginTop: 2, fontFamily: B }}>
@@ -367,7 +413,8 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onTar
               </button>
               <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                 <button onClick={() => onQty(it, Math.max(0, qtyOf(it) - 1))} aria-label="One less" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>−</button>
-                <span style={{ minWidth: 24, textAlign: "center", fontSize: 17, fontWeight: 700, color: "#fff", fontFamily: F, opacity: qtyOf(it) ? 1 : 0.45 }} data-qty>{qtyOf(it)}</span>
+                <button onClick={() => setPadFor(it)} data-qty aria-label="Type the quantity"
+                        style={{ minWidth: 46, height: 38, padding: "0 6px", borderRadius: 9, background: "#0a0c14", border: "1.5px solid #38bdf8", color: "#fff", fontSize: 17, fontWeight: 800, fontFamily: F, cursor: "pointer", opacity: qtyOf(it) ? 1 : 0.6 }}>{qtyOf(it)}</button>
                 <button onClick={() => onQty(it, qtyOf(it) + 1)} aria-label="One more" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>+</button>
               </span>
               {confirmDel === it.id ? (
@@ -381,6 +428,7 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onTar
           ))}
         </div>
 
+        {items.length > 1 && <div style={{ fontSize: 11.5, color: "#7d8ca3", marginTop: 8, fontFamily: B }}>▲ ▼ = the order on the proposal · tap the blue number to type a quantity</div>}
         <div style={{ ...label, marginTop: 22 }}>Add line items</div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 Search the SingleOps catalog — e.g. take down, stump, cable" style={input} />
         {matches.length > 0 && (
@@ -415,6 +463,8 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onTar
           </button>
         )}
       </div>
+      {padFor && <QtyPad item={padFor.item || "Line item"} value={qtyOf(padFor)} onClose={() => setPadFor(null)}
+                         onSet={(n) => { onQty(padFor, n); setPadFor(null); }} />}
     </div>
   );
 }
@@ -436,7 +486,11 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
   const blocks = useMemo(() => Object.keys(SINGLEOPS_TEMPLATES).flatMap((cat) => (templates[cat] || []).filter(Boolean).map((n) => tplKey(cat, n))), [templates]);
   const byTpl = useMemo(() => {
     const out = {};
-    lineItems.forEach((it) => { const k = it.tpl && blocks.includes(it.tpl) ? it.tpl : NONE; (out[k] = out[k] || []).push(it); });
+    lineItems.forEach((it, i) => { const k = it.tpl && blocks.includes(it.tpl) ? it.tpl : NONE; (out[k] = out[k] || []).push([it, i]); });
+    // ORDER on the proposal (owner, Dec 3): `ord` on each item (set by ▲ ▼ and when added), else its place in the list.
+    // Kept on the item itself because the sync merge does not keep array order.
+    const rank = ([it, i]) => (typeof it.ord === "number" ? it.ord : i);
+    Object.keys(out).forEach((k) => { out[k] = out[k].sort((a, b) => rank(a) - rank(b) || a[1] - b[1]).map(([it]) => it); });
     return out;
   }, [lineItems, blocks]);
   const flash = (t) => { setNote(t); setTimeout(() => setNote(""), 2400); };
@@ -576,8 +630,15 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
                          start={blocks.slice(0, blocks.indexOf(building)).reduce((t, k) => t + (byTpl[k] || []).length, 0)}
                          standard={templateItems[tplName(building)] || recipes[tplName(building)]?.items || []}
                          photoCounts={photoNoCounts}
-                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "" }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
+                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: Date.now() }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
                          onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}
+                         onMove={(it, dir) => {
+                           const list = byTpl[building] || []; const i = list.findIndex((x) => x.id === it.id); const j = i + dir;
+                           if (i < 0 || j < 0 || j >= list.length) return;
+                           const order = list.map((x) => x.id); [order[i], order[j]] = [order[j], order[i]];
+                           const ordOf = Object.fromEntries(order.map((id, k) => [id, k]));
+                           setLineItems((prev) => prev.map((x) => (x.id in ordOf && x.ord !== ordOf[x.id] ? { ...x, ord: ordOf[x.id] } : x)));
+                         }}
                          onTarget={(it, target) => setLineItems((prev) => prev.map((x) => (x.id === it.id && (x.target || "") !== target ? { ...x, target } : x)))}
                          onRemove={(id) => setLineItems((prev) => prev.filter((x) => x.id !== id))}
                          onEdit={(it) => setSheet({ item: it, isNew: false })}
