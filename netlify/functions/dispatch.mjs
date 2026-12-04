@@ -34,6 +34,9 @@
      GET    stumps                  (dispatch) stump workflow per job { ref: { stage, called, clearFrom, clearTo, note, snap } }
      POST   stumps {ref, set}                              change one job's stage / dates / note
      POST   geocode  {items:[{id,addr}]}  (dispatch) lat/lng, cached
+     GET    planner                 (dispatch) the new Schedule (Backlog planner): { model, modelAt, modelBy, edits }
+     PUT    planner/model {…}       (dispatch) the parsed reports, shared by everyone (replaces the last upload)
+     POST   planner/edit {ops:[{s,k,v}]}  one change per (section, key) — notes / timing / log / purgatory / delay / capacity…
    ═══════════════════════════════════════════════════════════════════════════ */
 
 import { getStore as blobStore } from "@netlify/blobs";
@@ -250,6 +253,60 @@ export default async (req) => {
   // touches them. { ref: { notBefore, doneBy, days:[1..5], notify, entries:[{at, by, text}], at, by } }
   // TAG → EQUIPMENT RULES (owner, Dec 1 — phase 3): { "<TAG>": { mode: "none" } | { mode: "units", units, names, label } }.
   // One tag per save; strong read. A tag with no entry follows the rule built into the app (crewCheck.js).
+  /* ── NEW SCHEDULE = the Backlog planner (owner, Dec 4: "all of GTC Backlog inside the Schedule tab") ──────────
+     model  = the parsed SingleOps / workbook reports, replaced on each upload (everyone sees the same backlog)
+     edits  = { section: { key: value } } — job notes, when to come, contact history, Purgatory, client delays,
+              capacity changes… Each change is ONE (section, key) and is merged onto a STRONG read, then checked
+              a moment later and re-applied if a save at the same instant wiped it (same idea as the Shop Board). */
+  if (route === "planner" && method === "GET") {
+    const [model, meta, edits] = await Promise.all([D().get("planner/model"), D().get("planner/meta"), D().get("planner/edits")]);
+    const m = meta ? JSON.parse(meta) : {};
+    return new Response(`{"model":${model || "null"},"modelAt":${JSON.stringify(m.at || null)},"modelBy":${JSON.stringify(m.by || null)},"edits":${edits || "{}"}}`,
+      { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+  if (route === "planner/edits" && method === "GET") {
+    const [edits, meta] = await Promise.all([D().get("planner/edits"), D().get("planner/meta")]);
+    const m = meta ? JSON.parse(meta) : {};
+    return new Response(`{"edits":${edits || "{}"},"modelAt":${JSON.stringify(m.at || null)}}`, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+  if (route === "planner/model" && method === "PUT") {
+    const text = await req.text();
+    if (text.length > 5_500_000) return json({ error: "too_big" }, 413);
+    let m; try { m = JSON.parse(text); } catch { return json({ error: "bad_data" }, 400); }
+    if (!m || !Array.isArray(m.jobs)) return json({ error: "bad_data" }, 400);
+    const at = Date.now(), by = me.name || me.email;
+    const prev = await D().get("planner/model");
+    if (prev) await D().set(`planner/bak/model.${new Date(at).toISOString().slice(0, 10)}`, prev);   // one safety copy per day
+    await D().set("planner/model", text);
+    await D().set("planner/meta", JSON.stringify({ at, by, jobs: m.jobs.length }));
+    return json({ ok: true, at, by });
+  }
+  if (route === "planner/edit" && method === "POST") {
+    const b = await body();
+    const ops = (Array.isArray(b?.ops) ? b.ops : []).filter((o) => o && typeof o.s === "string" && /^[A-Za-z_]{1,30}$/.test(o.s)).slice(0, 400);
+    if (!ops.length) return json({ error: "bad_data" }, 400);
+    const apply = (all) => {
+      for (const o of ops) {
+        if (o.k == null) { if (o.v == null) delete all[o.s]; else all[o.s] = o.v; continue; }
+        const k = String(o.k).slice(0, 80);
+        const sec = all[o.s] && typeof all[o.s] === "object" && !Array.isArray(all[o.s]) ? all[o.s] : (all[o.s] = {});
+        if (o.v == null) delete sec[k]; else sec[k] = o.v;
+      }
+      return all;
+    };
+    const same = (all) => ops.every((o) => JSON.stringify(o.k == null ? all[o.s] ?? null : (all[o.s] || {})[String(o.k).slice(0, 80)] ?? null) === JSON.stringify(o.v ?? null));
+    let all = apply(JSON.parse((await D().get("planner/edits")) || "{}"));            // strong read
+    const text = JSON.stringify(all);
+    if (text.length > 4_000_000) return json({ error: "too_big" }, 413);
+    await D().set("planner/edits", text);
+    for (let i = 0; i < 2; i++) {                      // did a save at the same moment wipe ours? put it back
+      await new Promise((r) => setTimeout(r, 350));
+      const now = JSON.parse((await D().get("planner/edits")) || "{}");
+      if (same(now)) { all = now; break; }
+      all = apply(now); await D().set("planner/edits", JSON.stringify(all));
+    }
+    return json({ ok: true, edits: all });
+  }
   if (route === "tagrules" && method === "GET") {
     const raw = await D().get("rules/tags");
     return json({ rules: raw ? JSON.parse(raw) : {} });

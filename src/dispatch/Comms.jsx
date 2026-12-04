@@ -41,8 +41,8 @@ function TextButton({ title, sub, people, body, color, big }) {
   const [copied, setCopied] = useState(false);
   const style = {
     display: "flex", alignItems: "center", gap: 12, padding: big ? "16px 16px" : "13px 14px", borderRadius: 8, textDecoration: "none",
-    background: nums.length ? C.tile : "#1a1f23", border: `1px solid ${C.edge}`, borderLeft: `6px solid ${color || C.edge}`, color: C.ink,
-    opacity: nums.length ? 1 : 0.55,
+    background: nums.length ? C.panel : C.tile, border: `1px solid ${C.edge}`, borderLeft: `6px solid ${color || C.edge}`, color: C.ink,
+    opacity: nums.length ? 1 : 0.8,
   };
   const inner = (
     <>
@@ -50,7 +50,7 @@ function TextButton({ title, sub, people, body, color, big }) {
       <span style={{ flex: 1, minWidth: 0 }}>
         <b className="st" style={{ fontSize: big ? 17 : 15.5, display: "block" }}>{title} <span className="mono" style={{ fontWeight: 400, color: C.inkDim }}>{nums.length}</span></b>
         <span style={{ fontSize: 12.5, color: C.inkDim, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
-        {missing.length > 0 && <span style={{ fontSize: 11.5, color: "#f0c050", display: "block" }}>No number: {missing.map((p) => p.name).join(", ")}</span>}
+        {missing.length > 0 && <span style={{ fontSize: 11.5, color: "#8A5A00", display: "block" }}>No number: {missing.map((p) => p.name).join(", ")}</span>}
       </span>
       <span style={{ fontSize: 22, color: C.inkDim }}>›</span>
     </>

@@ -59,6 +59,12 @@
   to = "/.netlify/functions/dispatch/:splat"
   status = 200
 
+# The new Schedule (Backlog planner, Dec 4) is its own page — the site forbids framing.
+[[redirects]]
+  from = "/dispatch/schedule"
+  to = "/dispatch-schedule.html"
+  status = 200
+
 [[redirects]]
   from = "/dispatch/*"
   to = "/dispatch.html"

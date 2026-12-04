@@ -2,19 +2,9 @@ import { useState, useEffect, useCallback } from "react";
 import { api } from "./api";
 import { CSS } from "./theme";
 import Admin from "./Admin.jsx";
-import Backlog from "./Backlog.jsx";
 import AppMenu from "./AppMenu.jsx";
 import ShopBoard from "./shop/ShopBoard.jsx";
-import Schedule from "./Schedule.jsx";
-import Comms from "./Comms.jsx";
-import Stumps from "./Stumps.jsx";
-import Performance from "./Performance.jsx";
-import Health from "./Health.jsx";
-import ClientSearch from "./ClientSearch.jsx";
-import JobSheet from "./JobSheet.jsx";
-import { useJobCardRequests } from "./jobNotes";
 import { loadTagRules } from "./tagRules";
-import { useHoursUnit, setHoursUnit } from "./hours";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    MTS Dispatch — a separate tool on the field app's site (/dispatch).
@@ -22,15 +12,12 @@ import { useHoursUnit, setHoursUnit } from "./hours";
    email address), or the field app's Google sign-in on the same browser.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+// Only two tabs (owner, Dec 4): Shop Board here, and the Schedule — its own page (/dispatch/schedule,
+// the GTC backlog planner: Find work · Purgatory · Wait List · Stumps · Planning). Admin opens from ☰.
 const TABS = [
   { id: "shop", label: "Shop Board", need: "shop" },
-  { id: "schedule", label: "Schedule", need: "dispatch" },        // the crew planning board (week / day)
-  { id: "backlog", label: "Backlog", need: "dispatch" },          // back on top (owner, Dec 1)
-  { id: "perf", label: "Performance", need: "dispatch" },
-  { id: "health", label: "Health", need: "dispatch" },          // late counts, trend, where late work is stuck (phase 3)
-  { id: "stumps", label: "Stumps", need: "dispatch" },
-  { id: "comms", label: "Comms", need: ["dispatch", "shop"] },     // group texts (owner, Nov 25)
-  { id: "admin", label: "Admin", need: "admin", hidden: true },   // opened from the ☰ menu
+  { id: "schedule", label: "Schedule", need: "dispatch", href: "/dispatch/schedule" },
+  { id: "admin", label: "Admin", need: "admin", hidden: true },
 ];
 
 const LINK_ERRORS = {
@@ -40,15 +27,13 @@ const LINK_ERRORS = {
 };
 
 export default function DispatchApp() {
-  const unit = useHoursUnit();
-  const [cardRef, setCardRef] = useJobCardRequests();
   const [me, setMe] = useState(undefined);       // undefined = loading, null = signed out
   const [linkErr, setLinkErr] = useState("");
   const [tab, setTab] = useState(() => {
     if (/(^#|&)admin\b/.test(location.hash)) { history.replaceState(null, "", location.pathname); return "admin"; }
     try {
       const t = localStorage.getItem("mts-dispatch-tab");
-      return t === "quick" ? "schedule" : t && t !== "admin" ? t : "shop";     // Quick pick → Find work (Dec 1)
+      return "shop";
     } catch { return "shop"; }
   });
 
@@ -73,7 +58,10 @@ export default function DispatchApp() {
   const pick = (id) => { setTab(id); if (id !== "admin") { try { localStorage.setItem("mts-dispatch-tab", id); } catch {} } };
   const allowed = (t) => me?.perms?.admin || [].concat(t.need).some((n) => me?.perms?.[n]);
   const tabs = me ? TABS.filter(allowed) : [];
-  const current = tabs.find((t) => t.id === tab) || tabs.find((t) => !t.soon);
+  const current = tabs.find((t) => t.id === tab && !t.href) || tabs.find((t) => !t.href && !t.hidden);
+  // someone with the Schedule but not the Shop Board goes straight to the Schedule page
+  const toSchedule = me && !current && tabs.some((t) => t.id === "schedule");
+  useEffect(() => { if (toSchedule) location.replace("/dispatch/schedule"); }, [toSchedule]);
 
   const signOut = async () => {
     try { await api("logout", { method: "POST" }); } catch {}
@@ -101,48 +89,25 @@ export default function DispatchApp() {
       <header className="hd compact">
         <div className="hd-in">
           <div className="brand st">Dispatch</div>
-          <div className="tabs" role="tablist">
-            {tabs.filter((t) => !t.hidden).map((t) => (
-              <button key={t.id} className="tab st" role="tab" aria-selected={current?.id === t.id}
-                      title={t.soon ? "Not built yet" : undefined} onClick={() => pick(t.id)}>
-                {t.label}{t.soon ? " · soon" : ""}
-              </button>
-            ))}
-          </div>
-          {(me.perms.dispatch || me.perms.admin) && <ClientSearch />}
+          {/* the Shop Board puts its own controls here (Yard / People / Equipment, Live, Reset) */}
+          <div id="hd-slot" className="hd-slot" />
           <div className="spacer" />
-          {current && !["shop", "admin", "comms"].includes(current.id) && (
-            <div className="tabs" role="group" aria-label="Hours shown as" title="On-site hours (OSH) or sales hours (SH). 1 SH = 0.78 OSH. The workbook's hours are OSH.">
-              {["OSH", "SH"].map((u) => <button key={u} className="tab st" aria-selected={unit === u} onClick={() => setHoursUnit(u)}>{u}</button>)}
-            </div>
-          )}
+          <nav className="tabs" role="tablist">
+            {tabs.filter((t) => !t.hidden).map((t) => t.href
+              ? <a key={t.id} className="tab st" role="tab" aria-selected="false" href={t.href}>{t.label}</a>
+              : <button key={t.id} className="tab st" role="tab" aria-selected={current?.id === t.id} onClick={() => pick(t.id)}>{t.label}</button>)}
+          </nav>
           <span className="who">{me.name || me.email}</span>
         </div>
       </header>
-      {!current && (
+      {!current && !toSchedule && (
         <div className="wrap hint" style={{ maxWidth: 640 }}>
-          You're signed in as <b style={{ color: "#E7E2D6" }}>{me.email}</b>, which has no Dispatch tools switched on.
+          You're signed in as <b>{me.email}</b>, which has no Dispatch tools switched on.
           Ask the owner to switch them on in Admin — or, if this is the wrong account, sign in to the field app with the right one.
         </div>
       )}
-      {current?.soon && (
-        <div className="wrap" style={{ maxWidth: 640 }}>
-          <div className="card"><div className="card-b" style={{ display: "grid", gap: 10 }}>
-            <div className="st" style={{ fontSize: 16 }}>{current.label} — not built yet</div>
-            <div className="hint">This will be the Schedule: drag backlog jobs onto crews and days, with a map to route them. It uses the Shop Board's crews, and is next on the list.</div>
-            <div className="hint">The tab is here so you can see where it will live. Nothing on it works yet.</div>
-          </div></div>
-        </div>
-      )}
       {current?.id === "shop" && <ShopBoard user={me} isAdmin={!!me.perms.admin} />}
-      {current?.id === "schedule" && <Schedule me={me} />}
-      {current?.id === "backlog" && <Backlog me={me} />}
-      {current?.id === "perf" && <Performance me={me} />}
-      {current?.id === "health" && <Health />}
-      {current?.id === "stumps" && <Stumps me={me} />}
-      {current?.id === "comms" && <Comms me={me} />}
       {current?.id === "admin" && <Admin me={me} />}
-      {cardRef && <JobSheet jobRef={cardRef} onClose={() => setCardRef(null)} />}
       <AppMenu me={me} current="dispatch" onAdmin={() => pick("admin")} onSignOut={signOut} />
     </div>
   );

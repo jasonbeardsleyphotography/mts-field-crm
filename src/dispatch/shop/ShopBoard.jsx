@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
+import Comms from "../Comms.jsx";
 import { shopGet, shopDays, shopPatch, shopPresence, stampNow, changed, changedKeys } from "./shopApi";
 import { checkJob, problemLines, alsoOf, ALSO_KINDS } from "../crewCheck";
 import { useWeekends } from "../weekends";
@@ -104,13 +106,14 @@ const DAY = {
 const DAY_ORDER = ["on", "vac", "sick", "train", "light"];
 
 /* Fleet and Week ahead are parked, not deleted — flip them back on here. */
+const noJobs = {};
 const TABS = [["crews", "The yard"], ["people", "People"], ["fleet", "Equipment"]];
 // const TABS = [["crews", "The yard"], ["fleet", "Fleet"], ["week", "Week ahead"]];
 
 const C = {
-  bg: "#14181C", panel: "#1B2126", tile: "#232B31", tileHi: "#293339",
-  edge: "#313C44", edgeSoft: "#242D34",
-  ink: "#F3EFE6", inkDim: "#B9C2C9", inkFaint: "#8E99A1",      // brighter (owner, Nov 24: easier to read)
+  bg: "#F3F5F8", panel: "#FFFFFF", tile: "#EEF2F6", tileHi: "#DFE8F5",
+  edge: "#C9D2DD", edgeSoft: "#E1E6EC",
+  ink: "#0F2340", inkDim: "#3D4B5E", inkFaint: "#66727F",      // Clean office look (owner, Dec 4): white, navy, Inter
 };
 
 
@@ -1423,7 +1426,7 @@ const CSS = scopeCss(`
   --bg:${C.bg}; --panel:${C.panel}; --tile:${C.tile}; --edge:${C.edge};
   --ink:${C.ink}; --dim:${C.inkDim}; --faint:${C.inkFaint};
   --mach:#7E8B95; --mach-lo:#59646D; --mach-hi:#AEB9C1;
-  font-family:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;
+  font-family:'Inter',ui-sans-serif,system-ui,sans-serif;
   background:var(--bg); color:var(--ink);
   -webkit-font-smoothing:antialiased; padding-bottom:70px;
 }
@@ -2008,6 +2011,88 @@ const CSS = scopeCss(`
            cursor:pointer; color:var(--dim); }
 .lcard-k:hover { color:var(--ink); border-color:#5d6a73; }
 .lcard.linked { outline:1px solid #6f7b84; outline-offset:2px; border-radius:3px; }
+/* --- in the Dispatch title bar (owner, Dec 4) ---------------------------- */
+.mb.mb-slot { padding:0; background:none; display:flex; align-items:center; gap:10px; flex:1 1 auto; min-width:0; }
+.mb-slot .tab { font-family:'Inter',sans-serif; text-transform:none; letter-spacing:0; font-weight:600; font-size:12.5px; padding:4px 11px; }
+.mb-slot .btn { padding:4px 10px; white-space:nowrap; }
+.mb-slot .who span { max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mb-slot .sync { white-space:nowrap; }
+@media (max-width:640px){ .mb-slot .who, .mb-slot .sync, .mb-slot .resetbtn { display:none; } .mb-slot { gap:6px; } }
+.comms-in { min-height:0 !important; background:none !important; }
+.comms-in .wrap { padding:4px 0 10px; }
+
+/* --- CLEAN OFFICE look (owner, Dec 4): white / navy chrome. Only colours of the
+   board's frame change — sizes, layout, name-plate fonts (canvas-measured), the
+   equipment drawings and their colours, and people's colours stay exactly as they were. */
+.asphalt { background:
+  repeating-linear-gradient(90deg,rgba(15,35,64,.045) 0 1px,transparent 1px 88px),
+  repeating-linear-gradient(0deg,rgba(15,35,64,.045) 0 1px,transparent 1px 88px), #E9EDF2; }
+.hull { border-color:#A9B4C2; background:rgba(15,35,64,.03); }
+.cbox { background:rgba(255,255,255,.96); border-color:#C3CCD7; box-shadow:0 1px 3px rgba(15,35,64,.12); }
+.cbox.hot { background:#EAF1FA; box-shadow:0 0 0 2px #0F2340, 0 2px 10px rgba(15,35,64,.18); }
+.cbox-h, .cbox-g { border-color:#E1E6EC; }
+.cbox-g { background:repeating-linear-gradient(180deg,transparent 0 3px,#C9D2DD 3px 4px); }
+.cbox-n { color:#0F2340; }
+.cslot.empty { border-color:#C9D2DD; color:#9AA6B4; }
+.cslot.ready { border-color:#9AA6B4; }
+.cslot.empty.ready { border-color:#6B7787; color:#3D4B5E; background:rgba(15,35,64,.04); }
+.cslot.hot { border-color:#0F2340; background:rgba(15,35,64,.07); box-shadow:0 0 0 3px rgba(15,35,64,.10); }
+.ghost-to.none { background:#E1E6EC; }
+.newcrew { border-color:#B8C2CF; }
+.newcrew.ready { border-color:#6B7787; }
+.newcrew.hot, .drop[data-hot="1"], .col-b[data-hot="1"], .crew-p[data-hot="1"], .crew-l[data-hot="1"], .yard[data-hot="1"] { background:#EAF1FA; box-shadow:inset 0 0 0 1px #6B7787; }
+.bin.hot { background:#EAF1FA; box-shadow:inset 0 0 0 1px #6B7787; }
+.bin-h { background:#F6F8FA; border-bottom-color:#E1E6EC; color:#0F2340; }
+.bin-h b { background:#0F2340; color:#fff; }
+.krow { border-bottom-color:#E6E9EE; }
+.krow-h { color:#66727F; }
+.bin.vac { border-color:#C9D2DD; background:#F6F8FA; }
+.bin.vac .bin-h { color:#3D4B5E; }
+.bin.broke, .bin.rep { border-color:#E8B4AC; background:#FDF3F1; }
+.bin.broke .bin-h, .bin.rep .bin-h { color:#B42318; background:#FBE5E1; }
+.plate { background:#FFFFFF; border-color:#C3CCD7; box-shadow:0 1px 2px rgba(15,35,64,.12); color:#0F2340; }
+.plate:hover { background:#F3F6FA; border-color:#8D99A8; }
+.plate.fore { background:#FFFFFF; border-color:#0F2340; box-shadow:0 1px 4px rgba(15,35,64,.22); }
+.plate.fore .plate-n { color:#0F2340; }
+.plate-v { color:#fff; background:#0F2340; }
+.plc-g, .gripper { background:repeating-linear-gradient(180deg,transparent 0 2px,#C9D2DD 2px 3px); }
+.calday { border-color:#C9D2DD; color:#3D4B5E; background:#FFFFFF; }
+.calday:hover { border-color:#6B7787; color:#0F2340; }
+.calday[data-on="1"] { background:#0F2340; color:#FFFFFF; border-color:#0F2340; box-shadow:0 0 0 2px #9FB6D6; }
+.calday[data-on="1"] i[data-saved="1"] { background:#4FD08A; }
+.calnav { background:#0F2340; border-color:#0F2340; color:#FFFFFF; }
+.calnav em { color:#C9D6E8; }
+.calnav:hover { background:#1D3A63; border-color:#1D3A63; }
+.notebtn { border-color:#0A7A44 !important; color:#0A7A44 !important; background:#EAF7F0 !important; }
+.commsbtn { border-color:#2F6FB8 !important; color:#1F5799 !important; background:#EDF4FC !important; }
+.btn[data-primary="1"] { border-color:#0F2340; background:#0F2340; color:#FFFFFF; }
+.btn[data-primary="1"]:hover { background:#1D3A63; }
+.btn[data-danger="1"] { border-color:#E8B4AC; color:#B42318; }
+.tab[aria-selected="true"] { background:#0F2340; color:#FFFFFF; box-shadow:none; }
+.tabs { background:#F3F5F8; }
+.chip[data-on="1"], .opt[data-on="1"], .marker[data-on="1"] { background:#0F2340; color:#FFFFFF; border-color:#0F2340; }
+.scrim { background:rgba(15,35,64,.38); }
+.note-bg { background:rgba(15,35,64,.38); }
+.ghost > :first-child { box-shadow:0 12px 26px rgba(15,35,64,.30); }
+.cell[data-wknd="1"], .cal-d[data-wknd="1"] { background:#EEF1F5; }
+.wk-rn .pn:hover { color:#0F2340; }
+.py-crew header { background:#F6F8FA; }
+.py-edit { background:#0F2340; color:#FFFFFF; border-color:#0F2340; }
+.py-unit { background:#FFFFFF; }
+.py-warn { color:#B42318; background:#FDECE9; }
+.py-new { border-color:#9AA6B4; }
+.py-bin summary b { background:#0F2340; color:#fff; }
+.py-bin.broke { border-color:#E8B4AC; background:#FDF3F1; }
+.py-bin.broke summary { color:#B42318; }
+.pto-in, .pto-code { border-color:#C9D2DD; }
+.pto-code[data-on="1"] { background:#0F2340; color:#fff; border-color:#0F2340; }
+.pto-msg { color:#0A7A44; }
+.ppl-edit { box-shadow:0 18px 50px rgba(15,35,64,.25); }
+.lcard.broke .lcard-t { color:#B42318; }
+.cbox-h u, .hull-l u { color:#66727F; }
+.inherit { color:#8A5A00; background:#FFF4DB; }
+.odd { color:#8A5A00; background:#FFF4DB; }
+
 `);
 
 
@@ -2513,7 +2598,7 @@ function NoteSheet({ text, iso, onClose }) {
 
 function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setOps, onOrder, crewJobs = {},
                    onCopy, onLink, onUnlink, look, onLook, onCopyPrev, onTakeOffBroken, prevDay,
-                   onMove, onNewCrew, onCrew, onPerson, onAddPerson, onOpenAsset, onDate, undoLabel, onUndo }) {
+                   onMove, onNewCrew, onCrew, onPerson, onAddPerson, onOpenAsset, onDate, undoLabel, onUndo, onComms }) {
   const { begin, registerZone, drag } = engine;
   const [weekends, setWeekends] = useWeekends();
   const [note, setNote] = useState(null);          // the morning note being shown (MAKE NOTE)
@@ -2650,10 +2735,9 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
           <button className="calnav" onClick={() => step(7)} title="A week ahead" aria-label="Next week"><span>▶</span><em>WEEK</em></button>
         </div>
         <div className="cal-r">
-          <button className="btn stencil" data-primary={weekends ? 1 : 0} onClick={() => setWeekends(!weekends)}
-                  title="Saturday and Sunday on the day strip (same switch as the Schedule's)">{weekends ? "Weekends: on" : "Weekends: off"}</button>
           <button className="btn stencil notebtn" onClick={() => setNote(makeMorningNote(boxes, away, crewJobs))}
-                  title="The morning note: who's off, each crew's people, equipment and jobs — ready to copy">✎ MAKE NOTE</button>
+                  title="The morning note: who's off, each crew's people and equipment — ready to copy">✎ MAKE NOTE</button>
+          <button className="btn stencil commsbtn" onClick={onComms} title="Group texts: everyone working, a crew, the yard, all company">💬 COMMS</button>
           <button className="btn stencil" data-danger={undoLabel ? 1 : 0} disabled={!undoLabel}
                   onClick={onUndo} title={undoLabel || "Nothing to undo"}>
             ↶ Undo{undoLabel ? ` · ${undoLabel}` : ""}
@@ -2822,6 +2906,8 @@ function YardView({ core, day, iso, dayIndex, week, engine, savedDays, ops, setO
         {outIssues.length > 0 && (
           <span className="odd stencil" title={outIssues.join("\n")}>{outIssues.length} to check</span>
         )}
+        <button className="btn stencil" data-primary={weekends ? 1 : 0} onClick={() => setWeekends(!weekends)}
+                title="Saturday and Sunday on the day strip (same switch as the Schedule's)">{weekends ? "Weekends: on" : "Weekends: off"}</button>
         <button className="btn stencil" onClick={() => onCopy("tomorrow")}>Copy to tomorrow →</button>
         <button className="btn stencil" onClick={() => onCopy("week")}>Copy to rest of week</button>
         <button className="btn stencil" data-primary="1" onClick={onNewCrew}>+ New crew</button>
@@ -3685,7 +3771,10 @@ export default function ShopBoard({ user, isAdmin = false }) {
   const [openCrew, setOpenCrew] = useState(null);
   const [openPerson, setOpenPerson] = useState(null);
   const [addAsset, setAddAsset] = useState(false);
-  const [noteOpen, setNoteOpen] = useState(false);
+  // the Dispatch title bar has a slot for the board's tabs / Live / Reset (owner, Dec 4: tabs on the RIGHT of the bar)
+  const [slot, setSlot] = useState(null);
+  const [commsOpen, setCommsOpen] = useState(false);   // Comms lives in the yard now, beside MAKE NOTE (owner, Dec 4)
+  useEffect(() => { setSlot(document.getElementById("hd-slot") || "none"); }, []);
   const [dayFocus, setDayFocus] = useState(null);
   const [flashSet, setFlashSet] = useState(new Set());
   const [filters, setFilters] = useState({ op: "", yard: "", st: "", q: "" });
@@ -4247,33 +4336,8 @@ export default function ShopBoard({ user, isAdmin = false }) {
 
   const peopleIds = () => live(coreRef.current.people).map((p) => p.id);
 
-  /* The day's jobs from the Schedule tab, checked against each crew as it is
-     on this board right now: missing equipment (or down), too few people. */
-  const [sched, setSched] = useState(null);
-  useEffect(() => {
-    let dead = false;
-    const load = () => shopGet(`sched.${cur}`).then((r) => { if (!dead) setSched(r); });
-    load();
-    const t = setInterval(() => { if (!document.hidden && !dragRef.current) load(); }, 15000);
-    return () => { dead = true; clearInterval(t); };
-  }, [cur]);
   const dayCore = useMemo(() => ({ ...core, assets: assetsOn(core.assets, cur) }), [core, cur]);
-  const crewJobs = useMemo(() => {
-    const out = {};
-    Object.entries(sched?.assign || {}).forEach(([ref, a]) => {
-      if (!a?.crew || ref.startsWith("_")) return;
-      const c = day.crews[a.crew]; if (!c || c.del) return;
-      const on = (c.people || []).filter((pid) => {
-        const code = (week.cells[`${pid}:${dayIndex}`] || {}).code;
-        return core.people[pid] && !core.people[pid].del && (!code || code === "on" || code === "light");
-      }).length;
-      const res = checkJob(a.tags, c, dayCore.assets, on);
-      const o = (out[a.crew] = out[a.crew] || { jobs: 0, lines: [], names: [] });
-      o.jobs++; o.lines.push(...problemLines(a.label || ref, res));
-      o.names.push({ name: String(a.label || ref).replace(/\s*#.*$/, "").trim(), order: a.order ?? 0 });
-    });
-    return out;
-  }, [sched, day, core, dayCore, week, dayIndex]);
+  const crewJobs = noJobs;   // the old Schedule tab (sched.<day>) is gone (owner, Dec 4): no job checks / names on the yard
   const BIN_LABEL = { office: "→ Office", room: "→ Crew room", vac: "→ Off duty today", yard: "→ At the yard (unhooked)", broke: "→ Broken from this day on", newcrew: "→ New crew" };
   const dropLabel = (d) => {
     if (!d.over) return "";
@@ -4531,8 +4595,7 @@ export default function ShopBoard({ user, isAdmin = false }) {
             <span className={`dot beat ${sync === "err" ? "err" : sync === "warn" ? "warn" : ""}`} />
             {sync === "err" ? "Not saving" : `Live · ${ago(lastSync)}`}
           </div>
-          <button className="btn stencil" data-primary="1" onClick={() => setNoteOpen(true)}>Day sheet</button>
-          {isAdmin && <button className="btn stencil" onClick={resetBoard} data-danger={armed ? 1 : 0}
+          {isAdmin && <button className="btn stencil resetbtn" onClick={resetBoard} data-danger={armed ? 1 : 0}
                   title="Reload the Fleetio import and clear everyone's changes">
             {armed ? "Reset everyone?" : "Reset"}
           </button>}
@@ -4543,9 +4606,9 @@ export default function ShopBoard({ user, isAdmin = false }) {
       <style>{CSS}</style>
 
 {/* slim second bar (owner picked look B, Nov 25) */}
-      <header className="hd slim">
-        <div className="hd-in">{subControls}</div>
-      </header>
+      {slot === "none"
+        ? <header className="hd slim"><div className="hd-in">{subControls}</div></header>
+        : slot ? createPortal(<div className="mb mb-slot">{subControls}</div>, slot) : null}
 
       {tab === "fleet" && (
         <>
@@ -4566,7 +4629,7 @@ export default function ShopBoard({ user, isAdmin = false }) {
                   savedDays={savedDays} ops={ops} setOps={setOps}
                   onMove={yardMove} onNewCrew={addCrew} onCrew={setOpenCrew} onPerson={setOpenPerson}
                   onOpenAsset={(id) => setOpenAsset(id)} onDate={setCur} onAddPerson={addPerson}
-                  undoLabel={undoLabel} onUndo={undo}
+                  undoLabel={undoLabel} onUndo={undo} onComms={() => setCommsOpen(true)}
                   onCopy={copyDay} onLink={lockRig} onUnlink={unlockRig} />
       )}
       {tab === "people" && (
@@ -4615,9 +4678,10 @@ export default function ShopBoard({ user, isAdmin = false }) {
           </div>
         </Sheet>
       )}
-      {noteOpen && (
-        <DaySheet core={dayCore} crewsMap={day.crews} week={week} iso={cur} dayIndex={dayIndex}
-                  onClose={() => setNoteOpen(false)} />
+      {commsOpen && (
+        <Sheet onClose={() => setCommsOpen(false)} title="Comms · group texts" sub="Opens your phone's Messages with the numbers filled in — nothing is sent by the app">
+          <div className="dx comms-in"><Comms me={user} /></div>
+        </Sheet>
       )}
       {openPerson && core.people[openPerson] && !core.people[openPerson].del && (
         <PersonSheet p={core.people[openPerson]} core={core} onClose={() => setOpenPerson(null)}
