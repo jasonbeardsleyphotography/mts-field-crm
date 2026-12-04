@@ -11,6 +11,12 @@ tell him something is "safe" unless you checked.
 3. Bump the cache name in `public/sw.js` (`mts-field-vNN`) and add a one-line comment at the top, every release.
 4. Do not open a pull request unless asked. Do not put model names in commits or code comments.
 5. Before shipping: `npm run build` (it runs `scripts/check-undef.mjs`, which fails on a SCREAMING_CASE name that is used but never declared).
+6. **NETLIFY CREDITS (owner's Personal plan, checked Dec 4 2026): 1,000 credits a month, and EVERY production deploy
+   (= every push to `main`) costs 15 credits** — 7 deploys = 105 of the 109 credits used so far that month. Web requests,
+   compute and bandwidth together cost under 5 credits a month (3,975 requests = 0.8 credits), so polling/sync is cheap.
+   So: BATCH releases. Commit and push the working branch as often as needed (no deploy), but merge to `main` only when a
+   batch is ready and the owner wants it live — aim for at most ~1 release a day. The owner's spare 500-credit bucket is
+   almost used up (12.6 left), so running out of credits is a real risk. Check Billing → Usage if unsure.
 
 ## Who uses it
 - Phone: iPhone, installed to the Home Screen (iOS 26+). Also a Chromebook/laptop.
