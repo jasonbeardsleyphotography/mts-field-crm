@@ -11,7 +11,7 @@ export default defineConfig({
     emptyOutDir: false,
     copyPublicDir: false,
     rollupOptions: {
-      input: { dispatch: resolve(__dirname, 'dispatch.html'), soil: resolve(__dirname, 'soil.html') },
+      input: { dispatch: resolve(__dirname, 'dispatch.html'), soil: resolve(__dirname, 'soil.html'), schedule: resolve(__dirname, 'dispatch-schedule.html') },
       output: {
         entryFileNames: 'dispatch-assets/[name]-[hash].js',
         chunkFileNames: 'dispatch-assets/[name]-[hash].js',

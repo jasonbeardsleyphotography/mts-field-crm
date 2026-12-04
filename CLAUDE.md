@@ -11,6 +11,12 @@ tell him something is "safe" unless you checked.
 3. Bump the cache name in `public/sw.js` (`mts-field-vNN`) and add a one-line comment at the top, every release.
 4. Do not open a pull request unless asked. Do not put model names in commits or code comments.
 5. Before shipping: `npm run build` (it runs `scripts/check-undef.mjs`, which fails on a SCREAMING_CASE name that is used but never declared).
+6. **NETLIFY CREDITS (owner's Personal plan, checked Dec 4 2026): 1,000 credits a month, and EVERY production deploy
+   (= every push to `main`) costs 15 credits** — 7 deploys = 105 of the 109 credits used so far that month. Web requests,
+   compute and bandwidth together cost under 5 credits a month (3,975 requests = 0.8 credits), so polling/sync is cheap.
+   So: BATCH releases. Commit and push the working branch as often as needed (no deploy), but merge to `main` only when a
+   batch is ready and the owner wants it live — aim for at most ~1 release a day. The owner's spare 500-credit bucket is
+   almost used up (12.6 left), so running out of credits is a real risk. Check Billing → Usage if unsure.
 
 ## Who uses it
 - Phone: iPhone, installed to the Home Screen (iOS 26+). Also a Chromebook/laptop.
@@ -180,6 +186,28 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   first and the players fall back to Drive's own player.
 
 ## Dispatch (/dispatch) — a separate tool on the same site (owner asked for it, Nov 2026)
+- **DEC 4 (v162) — THE BIG CHANGE. Read this first; much of the older text below describes tabs that are now gone.**
+  - TOP BAR = only **Shop Board** and **Schedule**, on the RIGHT of the bar (`DispatchApp.jsx` TABS). Backlog / Performance /
+    Health / Stumps / Comms / the old React Schedule, ClientSearch, JobSheet and the OSH/SH header switch are no longer shown
+    (their files are still in `src/dispatch/` — dead code; the Stumps tab's server data `stumps/state` and `backlog/*` are kept).
+    The Shop Board's own controls (Yard / People / Equipment, Live, Reset) are PORTALLED into `#hd-slot` in the Dispatch bar
+    (`createPortal`, wrapped in `.mb.mb-slot` so the scoped CSS applies); no second bar. Phones: one sliding line, the current app
+    tab, presence names, Live and Reset hidden. A dispatch-only user (no Shop Board) is sent to `/dispatch/schedule`.
+  - **SCHEDULE = its own page** `/dispatch/schedule` → `dispatch-schedule.html` (netlify.toml redirect BEFORE `/dispatch/*`; third
+    input in `vite.dispatch.config.js`). The site sends X-Frame-Options DENY, so no iframes. Code: `src/dispatch/schedule/planner.js`
+    (vanilla JS, the owner's GTC Backlog workbook rebuilt: Find work · Purgatory · Wait List · Stumps · Planning; it began as the
+    sandbox artifact and is the source of truth now), `geo.json` (13 county outlines + NY zip centroids, public data).
+    Storage `mts-dispatch`: `planner/model` (the parsed reports — PUT on upload, max 5.5 MB, daily copy `planner/bak/model.<date>`)
+    and `planner/edits` = {section:{key:value}} changed by ops `{s,k,v}` (POST `planner/edit`; strong read, re-checked twice like
+    the Shop Board). The page diffs its edits against the last server copy and sends only changed keys; polls every 30 s (not while
+    typing / a pop-up is open). One-time migration (`edits._migrated`): old `backlog/paused` → Purgatory, old `jobs/notes` →
+    timing + history. Promise maths / client delay / 99 seasons / stump rules: see the comments at the top of planner.js.
+  - SHOP BOARD LOOK = "Clean office" (white / navy #0F2340 / Inter): `C` in ShopBoard.jsx and theme.js is a light palette and a
+    CLEAN OFFICE override block sits at the END of the board's CSS. Owner's rule: never change the crew/equipment LAYOUT, the
+    equipment drawings or their colours, or people's colours; name plates keep Barlow Condensed (their width is canvas-measured).
+  - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
+    (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
+    = people + equipment only (owner's choice) and crews show no job warnings.
 - Must never change the field app. Built SEPARATELY: `vite.dispatch.config.js` (second `vite build` in `npm run build`)
   writes `dist/dispatch.html` + `dist/dispatch-assets/`, sharing no code files with the field app. Code lives in
   `src/dispatch/`; do not import field-app modules from there (copy what's needed) or the field bundle changes.

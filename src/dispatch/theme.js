@@ -2,15 +2,15 @@
    so the three tools read as one family. */
 
 export const C = {
-  bg: "#14181C", panel: "#1B2126", tile: "#232B31", tileHi: "#293339",
-  edge: "#313C44", edgeSoft: "#242D34",
-  ink: "#F3EFE6", inkDim: "#B9C2C9", inkFaint: "#8E99A1",     // brighter (owner, Nov 24: easier to read)
+  bg: "#F3F5F8", panel: "#FFFFFF", tile: "#EEF2F6", tileHi: "#DFE8F5",
+  edge: "#C9D2DD", edgeSoft: "#E1E6EC",
+  ink: "#0F2340", inkDim: "#3D4B5E", inkFaint: "#66727F",      // Clean office look (owner, Dec 4): white, navy, Inter
   green: "#17A05B", amber: "#E5A100", blue: "#3A8DD8", red: "#D93B2B", grey: "#6E7A83",
 };
 
 export const CSS = `
 .dx, .dx * { box-sizing: border-box; }
-.dx { font-family:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif; background:${C.bg}; color:${C.ink};
+.dx { font-family:'Inter','IBM Plex Sans',ui-sans-serif,system-ui,sans-serif; background:${C.bg}; color:${C.ink};
       min-height:100vh; -webkit-font-smoothing:antialiased; font-size:13.5px; font-weight:450; }
 .dx button { font:inherit; color:inherit; background:none; border:none; cursor:pointer; }
 .dx input, .dx select, .dx textarea { font:inherit; color:${C.ink}; }
@@ -34,6 +34,12 @@ export const CSS = `
 .tab[aria-selected="true"] { background:${C.tileHi}; color:${C.ink}; box-shadow:inset 0 1px 0 #3b464e; }
 .tab[disabled] { opacity:.45; cursor:default; }
 .spacer { flex:1 1 20px; }
+/* two tabs on the RIGHT of the bar; the Shop Board's own controls sit in .hd-slot (owner, Dec 4) */
+.hd-slot { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 auto; }
+.hd .tab { font-family:'Inter',sans-serif; text-transform:none; letter-spacing:0; font-weight:600; font-size:13px; text-decoration:none; display:inline-block; }
+.hd .brand { color:${C.ink}; }
+.hd.compact .hd-in { flex-wrap:nowrap; }
+.hd .who { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px; flex:0 1 auto; }
 .who { font-size:11px; color:${C.inkFaint}; }
 @media (max-width:640px) {
   .hd-in { padding:6px 10px 6px; gap:6px; }
@@ -46,6 +52,8 @@ export const CSS = `
   .hd .tabs { flex-wrap:nowrap !important; flex-shrink:0; }
   .hd .tab { white-space:nowrap; padding:5px 8px; }
   .hd .spacer { display:none; }
+  .hd-slot { flex:0 0 auto; }
+  .hd nav.tabs .tab[aria-selected="true"] { display:none; }   /* phones: only the OTHER app tab (Schedule) shows */
 }
 
 .btn { padding:8px 13px; border:1px solid ${C.edge}; border-radius:2px; font-size:11.5px; letter-spacing:.07em; color:${C.ink}; }
