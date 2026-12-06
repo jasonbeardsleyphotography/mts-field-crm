@@ -8,6 +8,11 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 import * as XLSX from "xlsx";
 import GEO from "./geo.json";
+/* The owner's zip → town / rep / zone list (sent Dec 6, 192 zips; zone "Give Extra Time" = outlying, rep "… - Check before
+   Booking"). Built in, so zones never depend on the workbook: it wins over an uploaded Zones sheet, and hand edits in
+   Planning → Zones (edits.zones) win over it. zones.json = { zip: [town, rep, zone] }. */
+import ZIP_LIST from "./zones.json";
+const builtinZones = Object.fromEntries(Object.entries(ZIP_LIST).map(([z, [town, rep, zone]]) => [z, { town, rep, zone }]));
 
 const API = (p, opt = {}) => fetch(`/api/dispatch/${p}`, { credentials: "same-origin", ...opt, headers: { "Content-Type": "application/json", ...(opt.headers || {}) } })
   .then(async (r) => { const t = await r.text(); let j = {}; try { j = t ? JSON.parse(t) : {}; } catch {} if (!r.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.status = r.status; throw e; } return j; });
@@ -249,7 +254,7 @@ function sampleModel() {
 /* ---------- the maths (same as the workbook, one place) ---------- */
 function enrich(m) {
   const notes = { ...m.notes, ...(edits.notes || {}) };
-  const zones = { ...m.zones, ...(edits.zones || {}) };
+  const zones = { ...m.zones, ...builtinZones, ...(edits.zones || {}) };
   for (const j of m.jobs) {
     const z = zones[j.zip]; j.zone = z ? z.zone : ""; j.town = z ? z.town : (j.loc.split(",")[1] || "").trim();
     const days = j.sold ? Math.floor((addDays(today, 1) - dayOnly(j.sold)) / 864e5) : 0; j.days = days; j.weeks = days / 7;
@@ -1373,14 +1378,14 @@ async function load(list) {
     const visit = csvs.find(isVisit);
     if (visit) {
       const saved = store.get(BASE_KEY, null);
-      const base = m || before || (saved ? { ...saved, so: {}, stumps: {}, notes: {}, crews: 3, rate: 160 } : { zones: {}, prio: {}, share: {}, cap: { factor: {}, hol: {}, wea: {}, people: [] }, lost: [], so: {}, stumps: {}, notes: {}, crews: 3, rate: 160 });
+      const base = m || before || (saved ? { ...saved, so: {}, stumps: {}, notes: {}, crews: 3, rate: 160 } : { zones: { ...builtinZones }, prio: {}, share: {}, cap: { factor: {}, hol: {}, wea: {}, people: [] }, lost: [], so: {}, stumps: {}, notes: {}, crews: 3, rate: 160 });
       const prevRefs = new Set((m || before || { jobs: [] }).jobs.map((j) => j.ref));
       m = fromVisitCsv(visit.rows, isVisit(visit), { ...base, crews: base.crews ?? 3, rate: base.rate ?? 160, cap: base.cap, share: base.share || {}, prio: base.prio || {}, lost: base.lost || [] }, visit.f.name);
       const added = m.jobs.filter((j) => !prevRefs.has(j.ref)).length, gone = prevRefs.size ? [...prevRefs].filter((r) => !m.jobs.some((j) => j.ref === r)).length : 0;
       out.push(`${visit.f.name}: SingleOps visit export — ${m.jobs.length} open visits${prevRefs.size ? ` (${added} new, ${gone} gone since the last upload)` : ""}.`);
       if (!m.jobs.some((j) => /\d/.test(String(j.wk)))) out.push("This export has no Backlog (promise) column — promise warnings need it.");
       if (!saved && !before && !files.some((x) => /\.xls/i.test(x.name))) out.push("Capacity, priority work and the zip → zone list come from the GTC Backlog workbook — drop it once and they're remembered here.");
-      const noZone = m.jobs.filter((j) => !(m.zones || {})[j.zip]).length; if (noZone) out.push(`${noZone} visits have a zip that isn't on the zone list (Planning → Zones).`);
+      const noZone = m.jobs.filter((j) => !(m.zones || {})[j.zip] && !builtinZones[j.zip]).length; if (noZone) out.push(`${noZone} visits have a zip that isn't on the zone list (Planning → Zones).`);
       m.checks = [["info", "Loaded from SingleOps exports", "Capacity, priority jobs and zones are the ones kept from the last workbook upload in this browser. Drop the workbook again to refresh them."]];
     }
     for (const c of csvs) {

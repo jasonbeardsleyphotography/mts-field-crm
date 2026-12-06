@@ -211,6 +211,11 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     Schedule page is light-only now (`:root{color-scheme:light}`) and uses the same 12 px side gutter. WEEKENDS: the Shop Board
     opens on today, and the Schedule is a separate page, so coming back from it on a Sunday showed Sunday with weekends off —
     `workdayOf` now moves a Sat/Sun to the next Monday when weekends are off (on open, "Today", and when the switch goes off).
+  - DEC 6: ZIP → ZONE LIST BUILT IN (`src/dispatch/schedule/zones.json`, { zip: [town, rep, zone] }, 192 zips the owner sent;
+    zone "Give Extra Time" = outlying, rep "Jason/James - Check before Booking"). Order: uploaded Zones sheet < built-in list <
+    Planning → Zones hand edits (`edits.zones`). Owner is moving to SingleOps exports only (Visit + Line item); the workbook is
+    then needed only for the Capacity PEOPLE list (names / PTO — no in-app "add person" yet); capacity numbers, priority work and
+    time off are already editable in Planning and saved on the server.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.
