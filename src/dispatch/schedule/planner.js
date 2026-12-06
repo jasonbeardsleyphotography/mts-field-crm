@@ -45,7 +45,7 @@ function queueSave() {
 const showSave = (t) => { const el = document.getElementById("saveMsg"); if (el) { el.textContent = t; el.hidden = !t; } };
 /* model on the server holds only the raw report data — never the screen's working fields */
 const RAWJOB = ["ref", "last", "first", "onHold", "loc", "zip", "tags", "sold", "price", "rep", "hrs", "stage", "wk", "phone"];
-const rawModel = (m) => { const out = {}; for (const k of ["zones", "stumps", "items", "internal", "crew", "sched", "notes", "so", "prio", "share", "cap", "lost", "asOf", "checks", "crews", "rate", "file"]) if (m[k] !== undefined) out[k] = m[k];
+const rawModel = (m) => { const out = {}; for (const k of ["zones", "stumps", "items", "internal", "crew", "sched", "notes", "so", "prio", "share", "cap", "lost", "asOf", "checks", "crews", "rate", "file", "src", "planFrom"]) if (m[k] !== undefined) out[k] = m[k];
   out.file = String(m.file || "").split(" · uploaded")[0];
   out.jobs = m.jobs.map((j) => Object.fromEntries(RAWJOB.filter((k) => j[k] !== undefined).map((k) => [k, j[k]]))); return out; };
 const reviveDate = (v) => (v ? new Date(v) : null);
@@ -1308,7 +1308,7 @@ function fromVisitCsv(rows, h, base, name) {
   const sched = {}; jobs.forEach((j) => { if (j._sch) sched[j.ref] = j._sch; delete j._sch; });
   const now = new Set(jobs.map((j) => j.ref));
   const keepBy = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => now.has(k)));
-  return { ...base, jobs, so: { ...(base.so || {}), ...so }, sched, stumps: keepBy(base.stumps), notes: base.notes || {}, asOf: today, file: name, checks: [] };
+  return { ...base, jobs, so: { ...(base.so || {}), ...so }, sched, stumps: keepBy(base.stumps), notes: base.notes || {}, asOf: today, file: name, checks: [], src: "csv" };
 }
 const stripHtml = (x) => strv(x).replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\n{2,}/g, "\n").trim();
 /* STUMP WORK = three categories, always kept apart from the tree work and from each other (owner, Dec 3):
@@ -1367,7 +1367,20 @@ async function load(list) {
     let m = null;
     for (const f of files.filter((x) => /\.xls[xm]?$/i.test(x.name))) {
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellFormula: true, cellDates: true });
-      m = parseWorkbook(wb); m.file = f.name; saveBase(m); out.push(`${f.name}: GTC Backlog workbook — ${m.jobs.length} jobs, capacity, priority work and zones.`);
+      const wbm = parseWorkbook(wb); saveBase(wbm);
+      // the workbook is the fresh source for planning: earlier hand changes to capacity / priority work / time off would
+      // otherwise hide its new numbers (and time-off changes are stored by row number, which a new people list can shift)
+      const handKeys = ["cap", "fix", "off", "share", "prio"].filter((k) => edits[k] && Object.keys(edits[k]).length);
+      if (handKeys.length) { handKeys.forEach((k) => { delete edits[k]; }); saveEdits(); out.push("Hand changes made in Planning (capacity, priority work, time off) were replaced by the workbook's numbers."); }
+      const hasVisit = files.some((x) => /\.csv$/i.test(x.name));
+      /* NOT DEPENDENT ON THE WORKBOOK (owner, Dec 6): SingleOps exports keep the job list current; the workbook is
+         uploaded less often, only for planning. So when the jobs on the server came from SingleOps exports and no Visit
+         export comes with this upload, the workbook updates ONLY capacity, priority work, time off and zones — its
+         (older) job list, hours and stump lines are ignored. */
+      if (before && before.src === "csv" && !hasVisit) {
+        m = { ...before, zones: wbm.zones, cap: wbm.cap, prio: wbm.prio, share: wbm.share, lost: wbm.lost, notes: { ...(wbm.notes || {}), ...(before.notes || {}) }, planFrom: `${f.name} · ${md(new Date())}` };
+        out.push(`${f.name}: planning updated — capacity, priority work, time off and zones. The job list stays the one from your last SingleOps export (${String(before.file).split(" · uploaded")[0]}).`);
+      } else { m = wbm; m.file = f.name; m.src = "workbook"; m.planFrom = `${f.name} · ${md(new Date())}`; out.push(`${f.name}: GTC Backlog workbook — ${m.jobs.length} jobs, capacity, priority work and zones.`); }
     }
     const csvs = [];
     for (const f of files.filter((x) => /\.csv$/i.test(x.name))) {
@@ -1386,7 +1399,7 @@ async function load(list) {
       if (!m.jobs.some((j) => /\d/.test(String(j.wk)))) out.push("This export has no Backlog (promise) column — promise warnings need it.");
       if (!saved && !before && !files.some((x) => /\.xls/i.test(x.name))) out.push("Capacity, priority work and the zip → zone list come from the GTC Backlog workbook — drop it once and they're remembered here.");
       const noZone = m.jobs.filter((j) => !(m.zones || {})[j.zip] && !builtinZones[j.zip]).length; if (noZone) out.push(`${noZone} visits have a zip that isn't on the zone list (Planning → Zones).`);
-      m.checks = [["info", "Loaded from SingleOps exports", "Capacity, priority jobs and zones are the ones kept from the last workbook upload in this browser. Drop the workbook again to refresh them."]];
+      m.checks = [["info", "Loaded from SingleOps exports", `Capacity, priority work and time off are the ones saved from the last workbook upload${m.planFrom ? ` (${m.planFrom})` : ""}. Upload the workbook again whenever you want to refresh them — it won't touch the job list.`]];
     }
     for (const c of csvs) {
       if (c === visit) continue;

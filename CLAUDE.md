@@ -216,6 +216,13 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     Planning → Zones hand edits (`edits.zones`). Owner is moving to SingleOps exports only (Visit + Line item); the workbook is
     then needed only for the Capacity PEOPLE list (names / PTO — no in-app "add person" yet); capacity numbers, priority work and
     time off are already editable in Planning and saved on the server.
+  - DEC 6: UPLOADS ARE INDEPENDENT. Visit (+ Line item) exports = the job list, as often as wanted; they keep capacity / priority /
+    people / zones from the server's model. The workbook = planning only, less often: when the server's jobs came from SingleOps
+    (`model.src === "csv"`) and no Visit export comes with it, a workbook upload replaces ONLY zones, cap, prio, share, lost (+ adds
+    its Job Notes) and keeps the job list, stump lines and SingleOps notes (`model.planFrom` = which workbook, when). Any workbook
+    upload clears the hand edits edits.cap / fix / off / share / prio (they'd hide the new numbers; `off`/`fix` are keyed by people
+    ROW, which a new people list can shift) and says so. TIME OFF FROM SINGLEOPS: NOT BUILT — no sample yet (the Visit / Line item
+    exports and the workbook have no time-off data); asked the owner for the SingleOps export that lists it.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.
