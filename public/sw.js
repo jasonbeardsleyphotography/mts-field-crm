@@ -1,3 +1,4 @@
+// v163: Dispatch: same tab bar on Shop Board and Schedule (Shop Board | Schedule at the far left, no "Dispatch" title); weekends off never opens on a Sat/Sun.
 // v162: Dispatch: new Schedule page (GTC backlog planner, shared by everyone); only Shop Board + Schedule tabs; light office look; Comms beside MAKE NOTE.
 // v161: Template items: Rejuvination = pruning + $300 coupon; RMVL Existing Debris = Existing Brush/Wood Removal + $300 coupon.
 // v160: Field card: picking a template now loads its SingleOps line items (all 28 templates); 4 new GTC templates added.
@@ -205,7 +206,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v162";
+const CACHE = "mts-field-v163";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

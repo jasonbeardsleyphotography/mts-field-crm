@@ -22,7 +22,7 @@
 *{box-sizing:border-box;min-width:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
 h1,h2,h3,.num{font-family:Inter,sans-serif;letter-spacing:-.01em}
-.band{padding-block:8px 24px;padding-left:max(2vw,12px,env(safe-area-inset-left,0px));padding-right:max(2vw,12px,env(safe-area-inset-right,0px))}
+.band{padding-block:0 24px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1600px;margin:0 auto}
 .top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;border-bottom:1px solid var(--line);padding-block:6px}
 .top h1{font-size:18px;margin:0}
@@ -360,20 +360,31 @@ table.stack thead{display:none}table.stack tr{display:grid;grid-template-columns
 .src .who{float:right;color:var(--mute)}
 .empty.first{max-width:560px;margin:40px auto;text-align:left;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:12px;padding:20px}
 .empty.first h2{margin:0 0 6px;font-size:20px}
+/* ONE tab look for every Dispatch bar (owner, Dec 6) — same values as theme.js / the Shop Board:
+   Shop Board | Schedule at the far left, then this page's tabs, a light group with the picked tab in navy.
+   The whole of Dispatch is the light "Clean office" look, so this page stays light in dark mode too. */
+:root{color-scheme:light}
+.top{flex-wrap:nowrap;gap:10px;padding:6px 0;border-bottom:1px solid #E1E6EC}
+.top .apptabs,.top .segtabs{display:inline-flex;flex-shrink:0;gap:2px;margin:0;padding:2px;background:#F3F5F8;border:1px solid #C9D2DD;border-radius:3px;overflow:visible}
+.top .apptabs a,.top .segtabs button{font:600 12.5px/1.35 Inter,sans-serif;padding:4px 11px;border:0;border-radius:2px;background:none;color:#3D4B5E;text-decoration:none;white-space:nowrap;cursor:pointer;border-bottom:0}
+.top .apptabs a:hover,.top .segtabs button:hover{color:#0F2340}
+.top .apptabs a.on,.top .segtabs button[aria-pressed=true]{background:#0F2340;color:#fff;border-bottom:0}
+.top .segtabs button[aria-pressed=true] .navn{color:#D9C8FF}
+@media(max-width:900px){.top{flex-wrap:wrap}.top .ctl{margin-left:0}}
+@media(max-width:700px){.top .segtabs,.top .apptabs{order:0;width:auto;margin:0;overflow-x:auto;max-width:100%}.top .apptabs a,.top .segtabs button{padding:4px 8px;font-size:12px}}
 </style>
 </head>
 <body>
 <div class="band"><div class="wrap">
   <div class="top">
-    <h1>Dispatch</h1>
-    <nav id="screens" aria-label="Schedule screens"><button data-scr="find" title="Find the right jobs for a crew: filters, list and map">Find work</button><button data-scr="purg" title="Jobs on hold — they come back to the backlog on their return date">Purgatory <span id="nPurg" class="navn"></span></button><button data-scr="wait" title="Look a client up while they're on the phone: promise, expected weeks, notes">Wait List</button><button data-scr="stump" title="Stump grinding visits waiting to be ground">Stumps</button><button data-scr="plan" title="Capacity, priority work, stumps, zones and the full job list">Planning</button></nav>
+    <nav class="apptabs" aria-label="Dispatch"><a href="/dispatch/" title="People, crews and equipment for the day">Shop Board</a><a class="on" aria-current="page" href="/dispatch/schedule">Schedule</a></nav>
+    <nav id="screens" class="segtabs" aria-label="Schedule screens"><button data-scr="find" title="Find the right jobs for a crew: filters, list and map">Find work</button><button data-scr="purg" title="Jobs on hold — they come back to the backlog on their return date">Purgatory <span id="nPurg" class="navn"></span></button><button data-scr="wait" title="Look a client up while they're on the phone: promise, expected weeks, notes">Wait List</button><button data-scr="stump" title="Stump grinding visits waiting to be ground">Stumps</button><button data-scr="plan" title="Capacity, priority work, stumps, zones and the full job list">Planning</button></nav>
     <div class="ctl">
       <div class="seg stumpsw" id="sw" role="group" aria-label="Stump hours"><span class="swl">Stumps</span><button data-sw="1" title="Count stump grinding, debris removal and soil &amp; seed hours">On</button><button data-sw="0" title="Leave all stump hours out, and hide stump-only jobs">Off</button></div>
       <div class="seg" id="hu" role="group" aria-label="Hours shown in"><button data-hu="OSH" title="Show hours as on-site hours (6.24 per person per day)">OSH</button><button data-hu="SH" title="Show hours as sales hours (8 per person per day)">SH</button></div>
       <label class="btn" id="drop" for="file" title="Upload the SingleOps Visit export and/or Line item export (.csv), or the GTC Backlog workbook — several at once is fine">⬆ Upload reports</label>
       <button class="btn sm ghost" id="ntBtn" title="Copy a list of one sales rep's jobs that have no tags, to send to them">No tag alert</button>
       <input type="file" id="file" accept=".xlsm,.xlsx,.csv" multiple hidden>
-      <nav class="apptabs" aria-label="Dispatch"><a href="/dispatch/" title="People, crews and equipment for the day">Shop Board</a><a class="on" aria-current="page" href="/dispatch/schedule">Schedule</a></nav>
     </div>
   </div>
   <div class="src"><span id="src"></span> <span class="who" id="who"></span></div>

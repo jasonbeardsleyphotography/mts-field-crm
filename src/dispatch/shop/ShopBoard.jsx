@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import Comms from "../Comms.jsx";
 import { shopGet, shopDays, shopPatch, shopPresence, stampNow, changed, changedKeys } from "./shopApi";
 import { checkJob, problemLines, alsoOf, ALSO_KINDS } from "../crewCheck";
-import { useWeekends } from "../weekends";
+import { useWeekends, weekendsOn } from "../weekends";
 import { sharedDay, setSharedDay } from "../sharedDay";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -2017,7 +2017,7 @@ const CSS = scopeCss(`
 .mb-slot .btn { padding:4px 10px; white-space:nowrap; }
 .mb-slot .who span { max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mb-slot .sync { white-space:nowrap; }
-@media (max-width:640px){ .mb-slot .who, .mb-slot .sync, .mb-slot .resetbtn { display:none; } .mb-slot { gap:6px; } }
+@media (max-width:640px){ .mb-slot .who, .mb-slot .sync, .mb-slot .resetbtn { display:none; } .mb-slot { gap:6px; } .mb-slot .tab { padding:4px 8px; font-size:12px; } }
 .comms-in { min-height:0 !important; background:none !important; }
 .comms-in .wrap { padding:4px 0 10px; }
 
@@ -2268,6 +2268,13 @@ const DNAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const weekStartOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - x.getDay()); x.setHours(0, 0, 0, 0); return x; };
 const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+/* With weekends off, a Saturday or Sunday becomes the next Monday (owner, Dec 6: opening the board on a
+   Sunday — e.g. coming back from the Schedule page — showed Sunday on the strip with weekends off). */
+const workdayOf = (iso, wk = weekendsOn()) => {
+  if (wk) return iso;
+  const d = new Date(iso + "T12:00:00"), w = d.getDay();
+  return w === 6 ? isoOf(addDays(d, 2)) : w === 0 ? isoOf(addDays(d, 1)) : iso;
+};
 const ago = (t) => {
   const s = Math.max(0, Math.round((Date.now() - t) / 1000));
   if (s < 45) return `${s}s ago`;
@@ -3780,7 +3787,9 @@ export default function ShopBoard({ user, isAdmin = false }) {
   const [filters, setFilters] = useState({ op: "", yard: "", st: "", q: "" });
   const [look, setLookState] = useState(yardLook);
   const onLook = (k) => { setYardLook(k); setLookState(k); };
-  const [cur, setCur] = useState(() => sharedDay(isoOf(new Date())));
+  const [cur, setCur] = useState(() => workdayOf(sharedDay(isoOf(new Date()))));
+  const [weekendsNow] = useWeekends();
+  useEffect(() => { const w = workdayOf(cur, weekendsNow); if (w !== cur) setCur(w); }, [cur, weekendsNow]);   // "Today" on a Sunday, or weekends switched off
   useEffect(() => { setSharedDay(cur); }, [cur]);
   const wkIso = useMemo(() => isoOf(weekStartOf(new Date(cur + "T00:00:00"))), [cur]);
   const dayIndex = useMemo(

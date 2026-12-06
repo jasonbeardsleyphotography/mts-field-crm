@@ -88,15 +88,14 @@ export default function DispatchApp() {
       <style>{CSS}</style>
       <header className="hd compact">
         <div className="hd-in">
-          <div className="brand st">Dispatch</div>
+          {/* Shop Board | Schedule at the far LEFT, then the page's own tabs — same look on both pages (owner, Dec 6) */}
+          <nav className="tabs apptabs" role="tablist" aria-label="Dispatch">
+            {tabs.filter((t) => !t.hidden).map((t) => t.href
+              ? <a key={t.id} className="tab" role="tab" aria-selected="false" href={t.href}>{t.label}</a>
+              : <button key={t.id} className="tab" role="tab" aria-selected={current?.id === t.id} onClick={() => pick(t.id)}>{t.label}</button>)}
+          </nav>
           {/* the Shop Board puts its own controls here (Yard / People / Equipment, Live, Reset) */}
           <div id="hd-slot" className="hd-slot" />
-          <div className="spacer" />
-          <nav className="tabs" role="tablist">
-            {tabs.filter((t) => !t.hidden).map((t) => t.href
-              ? <a key={t.id} className="tab st" role="tab" aria-selected="false" href={t.href}>{t.label}</a>
-              : <button key={t.id} className="tab st" role="tab" aria-selected={current?.id === t.id} onClick={() => pick(t.id)}>{t.label}</button>)}
-          </nav>
           <span className="who">{me.name || me.email}</span>
         </div>
       </header>

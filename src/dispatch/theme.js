@@ -34,11 +34,14 @@ export const CSS = `
 .tab[aria-selected="true"] { background:${C.tileHi}; color:${C.ink}; box-shadow:inset 0 1px 0 #3b464e; }
 .tab[disabled] { opacity:.45; cursor:default; }
 .spacer { flex:1 1 20px; }
-/* two tabs on the RIGHT of the bar; the Shop Board's own controls sit in .hd-slot (owner, Dec 4) */
+/* ONE tab look for every Dispatch bar (owner, Dec 6): a light group, the picked tab filled navy —
+   the same as the Shop Board's Yard / People / Equipment tabs. The Schedule page copies these values. */
 .hd-slot { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 auto; }
-.hd .tab { font-family:'Inter',sans-serif; text-transform:none; letter-spacing:0; font-weight:600; font-size:13px; text-decoration:none; display:inline-block; }
-.hd .brand { color:${C.ink}; }
-.hd.compact .hd-in { flex-wrap:nowrap; }
+.hd .tabs { background:#F3F5F8; border:1px solid #C9D2DD; border-radius:3px; padding:2px; gap:2px; flex-wrap:nowrap; flex-shrink:0; }
+.hd .tab { font-family:'Inter',sans-serif; text-transform:none; letter-spacing:0; font-weight:600; font-size:12.5px; padding:4px 11px; border-radius:2px; color:#3D4B5E; text-decoration:none; display:inline-block; white-space:nowrap; }
+.hd .tab:hover { color:#0F2340; }
+.hd .tab[aria-selected="true"] { background:#0F2340; color:#FFFFFF; box-shadow:none; }
+.hd.compact .hd-in { flex-wrap:nowrap; padding:6px 12px; }
 .hd .who { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px; flex:0 1 auto; }
 .who { font-size:11px; color:${C.inkFaint}; }
 @media (max-width:640px) {
@@ -53,7 +56,7 @@ export const CSS = `
   .hd .tab { white-space:nowrap; padding:5px 8px; }
   .hd .spacer { display:none; }
   .hd-slot { flex:0 0 auto; }
-  .hd nav.tabs .tab[aria-selected="true"] { display:none; }   /* phones: only the OTHER app tab (Schedule) shows */
+  .hd .tab { padding:4px 8px; font-size:12px; }
 }
 
 .btn { padding:8px 13px; border:1px solid ${C.edge}; border-radius:2px; font-size:11.5px; letter-spacing:.07em; color:${C.ink}; }

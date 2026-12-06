@@ -205,6 +205,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   - SHOP BOARD LOOK = "Clean office" (white / navy #0F2340 / Inter): `C` in ShopBoard.jsx and theme.js is a light palette and a
     CLEAN OFFICE override block sits at the END of the board's CSS. Owner's rule: never change the crew/equipment LAYOUT, the
     equipment drawings or their colours, or people's colours; name plates keep Barlow Condensed (their width is canvas-measured).
+  - DEC 6 (v163): ONE TAB BAR on both pages — no "Dispatch" title; **Shop Board | Schedule** at the FAR LEFT, then the page's own
+    tabs, all drawn alike (light group #F3F5F8 / edge #C9D2DD, picked = navy #0F2340 fill, Inter 600 12.5 px): theme.js `.hd .tabs`
+    + the Shop Board's `.mb-slot .tab`, copied as values into dispatch-schedule.html (`.top .apptabs` / `.top .segtabs`). The
+    Schedule page is light-only now (`:root{color-scheme:light}`) and uses the same 12 px side gutter. WEEKENDS: the Shop Board
+    opens on today, and the Schedule is a separate page, so coming back from it on a Sunday showed Sunday with weekends off —
+    `workdayOf` now moves a Sat/Sun to the next Monday when weekends are off (on open, "Today", and when the switch goes off).
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.
