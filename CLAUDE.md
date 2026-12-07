@@ -147,6 +147,18 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   names only, no prices — the repo is public). Picking a template now ADDS those rows at once even with SHOW_LINE_ITEMS off (qty 0,
   coupons 1); removing it drops only its untouched rows. 4 new templates added to SINGLEOPS_TEMPLATES (01GTC:RMVL, 02GTC:Rejuvination,
   Restoration, Shear); 4 item names added to SINGLEOPS_ITEMS. PHC - Blank has no items. Re-read SingleOps when templates change.
+- DEC 7 (v165): ITEM GROUPS BY OPERATION (owner: "only find PHC line items inside the PHC template section"). `src/singleOpsGroups.js`
+  (GENERATED, names only — no prices) = { GTC, PHC, LC } lists of ACTIVE SingleOps item groups from the Dec 7 item-groups export;
+  a group's operation = its lead item's "Default Operation" in the item export (blank → majority of its items), names starting
+  "LAWN CARE" / "ORGANIC LAWN CARE" / "PESTICIDE FREE LAWN CARE" → LC, coupon groups (no operation in SingleOps) → GTC, the
+  "GTC TEST GROUP" dropped. Kept although absent from the export (templates use them): Soil and Seed Installation, Stump Debris
+  Removal, *PRIORITY TREE SERVICES* (GTC), APRIL - SOIL SYSTEMIC - Insects/Mites (PHC). `singleOpsCatalog.js`: SINGLEOPS_ITEMS is now
+  the union of the three lists; `itemsForCat(cat)` gives one operation's list. Used by: the builder's search + Recent chips
+  (ProposalBuilder, by the template's category), the row editor (LineItemSheet, by the row's tpl; rows with no template see
+  everything), and the AI "From my notes" prompt + its answer check (OnsiteWindow `catalogFor`). Template rows (`templateItems`)
+  are unchanged, so e.g. "LC 6 + A&C" still adds its NYSDEC row. The export was partly out of date (≈38 older PHC group names
+  such as "Juniper Blight 1" are no longer in SingleOps' export and are NOT in the lists; old rows that carry them still display).
+  TO DO: owner will send an updated export — regenerate the file from it (same rules).
 - DEC 7 (v164): QTY PAD DECIMALS — a "." key (bottom-left; Clear moved to the Cancel | Clear | SET row), "0." when pressed first,
   one point, max 2 decimals (.25 / .5 / .75), keyboard "." / "," too; quick buttons `QUICK_QTY` = 3, 6, 7.5, 9, 12, 15, 24 (owner).
   Quantities were already plain Numbers everywhere (qtyOf, − / +, OnsiteWindow), so 7.5 saves and syncs as is; − / + still step 1.

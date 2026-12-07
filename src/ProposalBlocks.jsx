@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { IconX, IconSparkles } from "./icons";
-import { SINGLEOPS_ITEMS, SINGLEOPS_TEMPLATES } from "./singleOpsCatalog";
+import { SINGLEOPS_ITEMS, SINGLEOPS_TEMPLATES, itemsForCat } from "./singleOpsCatalog";
 import { useTemplateRecipes, setTemplateRecipe } from "./templateRecipes";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -57,16 +57,18 @@ function LineItemSheet({ item, blocks, usual, onSave, onDelete, onClose, photos 
   const [q, setQ] = useState("");
   const [picking, setPicking] = useState(!item.item);
   const recent = useMemo(readRecent, []);
+  // a row on a template only offers that template's operation's item groups (PHC template → PHC groups…)
+  const catItems = useMemo(() => (it.tpl ? itemsForCat(tplCat(it.tpl)) : SINGLEOPS_ITEMS), [it.tpl]);
   const set = (p) => setIt((x) => ({ ...x, ...p }));
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (t.length < 2) return [];
     const words = t.split(/\s+/);
-    return SINGLEOPS_ITEMS.filter((i) => { const l = i.toLowerCase(); return words.every((w) => l.includes(w)); }).slice(0, 40);
-  }, [q]);
+    return catItems.filter((i) => { const l = i.toLowerCase(); return words.every((w) => l.includes(w)); }).slice(0, 40);
+  }, [q, catItems]);
   const pick = (name) => { set({ item: name }); setPicking(false); setQ(""); };
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  const quick = [...new Set([...(usual || []), ...recent.items])].slice(0, 14);
+  const quick = [...new Set([...(usual || []), ...recent.items.filter((r) => catItems.includes(r))])].slice(0, 14);
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 400, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={(e) => e.stopPropagation()} data-li-sheet
@@ -409,17 +411,18 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMov
   const [confirmDel, setConfirmDel] = useState(null);
   const [padFor, setPadFor] = useState(null);   // line item whose quantity pad is open
   const recent = useMemo(readRecent, []);
+  const catItems = useMemo(() => itemsForCat(tplCat(tkey)), [tkey]);   // only this operation's item groups (owner, Dec 7)
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const w = t.split(/\s+/);
-    return SINGLEOPS_ITEMS.filter((i) => { const l = i.toLowerCase(); return w.every((x) => l.includes(x)); }).slice(0, 40);
-  }, [q]);
+    return catItems.filter((i) => { const l = i.toLowerCase(); return w.every((x) => l.includes(x)); }).slice(0, 40);
+  }, [q, catItems]);
   const inCount = (name) => items.filter((it) => it.item === name).length;
   const add = (name) => { onAdd(name); setAdded(name); setTimeout(() => setAdded((a) => (a === name ? "" : a)), 1600); };
   const name = tplName(tkey);
   const srcIdx = items.findIndex((x) => TREE_REMOVAL.test(x.item || "") && !STUMP_LINE.test(x.item || "") && (x.target || "").trim());
-  const recentOnly = recent.items.filter((r) => !standard.includes(r)).slice(0, 10);
+  const recentOnly = recent.items.filter((r) => !standard.includes(r) && catItems.includes(r)).slice(0, 10);
   const chipRow = (list, star) => (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
       {list.map((m) => {
@@ -493,7 +496,7 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMov
 
         {items.length > 1 && <div style={{ fontSize: 11.5, color: "#7d8ca3", marginTop: 8, fontFamily: B }}>▲ ▼ = the order on the proposal · tap the blue number to type a quantity</div>}
         <div style={{ ...label, marginTop: 22 }}>Add line items</div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 Search the SingleOps catalog — e.g. take down, stump, cable" style={input} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`🔎 Search ${tplCat(tkey)} item groups — e.g. ${tplCat(tkey) === "PHC" ? "foliar, bark drench" : tplCat(tkey) === "LC" ? "lawn care, aeration" : "take down, stump, cable"}`} style={input} />
         {matches.length > 0 && (
           <div style={{ marginTop: 8, border: "1px solid #253049", borderRadius: 12, overflow: "hidden" }}>
             {matches.map((m) => {

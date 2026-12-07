@@ -57,7 +57,7 @@ import { isSendReady } from "./realwork";
 import { isIphoneVideoReady, runIphoneVideo, fmtCaptured } from "./iphoneVideo";
 import IphoneVideoSetup from "./IphoneVideoSetup";
 import ProposalBlocks, { pkey } from "./ProposalBlocks.jsx";
-import { SINGLEOPS_ITEMS, SINGLEOPS_JOB_TAGS, SINGLEOPS_JOB_TAG_GROUPS, SINGLEOPS_JOB_TAG_COLORS, jobTagColor, SINGLEOPS_TEMPLATES, singleOpsJobUrl } from "./singleOpsCatalog";
+import { SINGLEOPS_ITEMS, itemsForCat, SINGLEOPS_JOB_TAGS, SINGLEOPS_JOB_TAG_GROUPS, SINGLEOPS_JOB_TAG_COLORS, jobTagColor, SINGLEOPS_TEMPLATES, singleOpsJobUrl } from "./singleOpsCatalog";
 import { IconArrowLeft, IconRefresh, IconCamera, IconImage, IconDownload, IconPen, IconEraser, IconSparkles, IconVideo, IconMail, IconX, IconZap, IconClipboard, IconPhone, IconMessageSquare, IconNavigation, IconCheckCircle, IconSend, IconNoSymbol, IconMapPin } from "./icons";
 import { openDirections } from "./openMaps";
 
@@ -1507,6 +1507,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
     setExtractKey(tpl || null);
     if (!combined) { setExtractError("Write the scope notes first."); return; }
     const tplName = tpl ? String(tpl).split("|").slice(1).join("|") : "";
+    const catalogFor = (k) => (k ? itemsForCat(String(k).split("|")[0]) : SINGLEOPS_ITEMS);   // a template only picks from its own operation's item groups
     setExtractLoading(tpl || true);
     setExtractError(null);
     try {
@@ -1527,7 +1528,7 @@ Only include items that describe actual billable tree/plant work — skip genera
 These line items are for ONE SingleOps proposal, made from the template "${tplName}". Only include work that belongs on that proposal.` : ""}
 
 CATALOG (pick "item" only from this exact list, or ""):
-${SINGLEOPS_ITEMS.join(" | ")}
+${catalogFor(tpl).join(" | ")}
 
 Field notes:
 ${combined}`);
@@ -1549,7 +1550,7 @@ ${combined}`);
           // Re-resolve against the catalog ourselves rather than trusting the
           // model's casing/whitespace verbatim — guarantees an exact match to
           // what's actually in SingleOps, or "" (shown as unmatched) if it drifted.
-          item: resolveCatalogItem(it.item),
+          item: (() => { const r = resolveCatalogItem(it.item); return r && catalogFor(tpl).includes(r) ? r : ""; })(),
           target: String(it.target).slice(0, 60),
           location: String(it.location || "").slice(0, 60),
           qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
