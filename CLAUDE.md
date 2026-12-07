@@ -129,8 +129,8 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   line-item rebuild). A SITE MAP added to the card ("add to card" → addImageToCard) now starts with `planOff: true`.
 - DEC 3 (v157): PROPOSAL BUILDER — with SHOW_LINE_ITEMS off, each picked template is a FULL-WIDTH BAR under the GTC/PHC/LC
   drop-downs showing only the short name (`shortTpl`: "02GTC:Risk" → "Risk") + "n items ›" + ✕ (two-step REMOVE?). Tapping it opens
-  `ProposalBuilder` (portal, full screen, z 350): numbered rows (CARD-WIDE numbering = earlier blocks' counts + i + 1, the same numbers
-  as the photo "#" `lineNo`; 📷 n = photos with that number), − / + qty, ✕ with confirm, tap a row → LineItemSheet; "Add line items"
+  `ProposalBuilder` (portal, full screen, z 350): numbered rows (PER PROPOSAL since v166 — each proposal starts at 1; photo "#" = proposal + number,
+  see DEC 7 v166; 📷 n = photos with that number on THIS proposal), − / + qty, ✕ with confirm, tap a row → LineItemSheet; "Add line items"
   = catalog search + "Standard for <name>" chips (`templateItems[fullName]` in ProposalBlocks.jsx — EMPTY until the owner sends each
   template's items — else the saved recipe) + Recent chips; "★ Save as standard items" = saveUsual. Same `lineItems` data as before.
 - DEC 3 (v158): builder rows: QTY starts at 0, COUPONS at 1 (`defaultQty`: /coupon/i); − goes down to 0; old items with no qty still
@@ -156,6 +156,14 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   other reason. (2) JOB TAGS ON PROPOSALS — `tagsForProposal(tplKey, jobTags)` (ProposalBlocks.jsx) is the ONE rule: every job tag
   of the card goes on EVERY GTC proposal (any number, any templates); PHC / LC = none until the owner says. The GTC builder shows
   them read-only ("Job tags · on every GTC proposal on this card"). The Build List hand-off (not built) must call it per proposal.
+- DEC 7 (v166, BUILT NOT RELEASED): NUMBERING PER PROPOSAL (owner: "when I create a second proposal, I need a new line item 1"). Before,
+  numbering was card-wide (proposal B continued after proposal A, to match the photo "#" numbers). Now every proposal numbers its lines
+  1, 2, 3…; a scope photo's # is (proposal, number): saved as `lineNo` + `lineTpl` (the proposal's block key). With 2+ proposals on the
+  card they get letters in order (A, B, C…): the tile reads "B2", the builder header says "GTC PROPOSAL B", and the photo number
+  picker (OnsiteWindow `LineNoPicker`) first picks the proposal (chips), then the number; the small corner counts are per proposal.
+  Photos numbered BEFORE this change have only `lineNo` (card-wide): `photoLine()` converts them on the fly (line 3 with A=2 lines →
+  B1; past the last line → unattached, shown as the plain number). Helpers exported from ProposalBlocks.jsx: `proposalKeys`,
+  `proposalLetter`, `photoLine`, `lineLabel`, `tplLabel`. Removing a proposal leaves its photos' `lineTpl` (harmless).
 - DEC 7 (v165): ITEM GROUPS BY OPERATION (owner: "only find PHC line items inside the PHC template section"). `src/singleOpsGroups.js`
   (GENERATED, names only — no prices) = { GTC, PHC, LC } lists of ACTIVE SingleOps item groups from the Dec 7 item-groups export;
   a group's operation = its lead item's "Default Operation" in the item export (blank → majority of its items), names starting

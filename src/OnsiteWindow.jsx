@@ -56,7 +56,7 @@ import { dataUrlToFile, sharePhotoFile, prefersShareSheet, copyPhotoToClipboard 
 import { isSendReady } from "./realwork";
 import { isIphoneVideoReady, runIphoneVideo, fmtCaptured } from "./iphoneVideo";
 import IphoneVideoSetup from "./IphoneVideoSetup";
-import ProposalBlocks, { pkey } from "./ProposalBlocks.jsx";
+import ProposalBlocks, { pkey, proposalKeys, proposalLetter, photoLine, lineLabel, tplLabel } from "./ProposalBlocks.jsx";
 import { SINGLEOPS_ITEMS, itemsForCat, SINGLEOPS_JOB_TAGS, SINGLEOPS_JOB_TAG_GROUPS, SINGLEOPS_JOB_TAG_COLORS, jobTagColor, SINGLEOPS_TEMPLATES, singleOpsJobUrl } from "./singleOpsCatalog";
 import { IconArrowLeft, IconRefresh, IconCamera, IconImage, IconDownload, IconPen, IconEraser, IconSparkles, IconVideo, IconMail, IconX, IconZap, IconClipboard, IconPhone, IconMessageSquare, IconNavigation, IconCheckCircle, IconSend, IconNoSymbol, IconMapPin } from "./icons";
 import { openDirections } from "./openMaps";
@@ -98,9 +98,12 @@ const ZONE_COLORS = { Front:"#3B82F6", Back:"#8B5CF6", Tree:"#10B981", Other:"#F
    which line item the photo belongs to. Saved on the photo as `lineNo`. A big, simple pop-up of number buttons.
    Rendered through a portal: the card's scroll body is transformed (swipe), which would trap a fixed pop-up. */
 const LINE_NOS = Array.from({ length: 20 }, (_, i) => i + 1);
-function LineNoPicker({ photo, counts, onPick, onClose }) {
+function LineNoPicker({ photo, counts, proposals = [], onPick, onClose }) {
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  const cur = photo.lineNo || null;
+  const now = photoLine(photo, proposals);                                  // { tpl, n } the photo has now
+  const [tpl, setTpl] = useState(() => (now && now.tpl) || (proposals[0] && proposals[0].key) || "");
+  const cur = now && now.tpl === tpl ? now.n : null;                       // the number is only "current" on its own proposal
+  const cnt = counts[tpl] || {};
   return createPortal(
     <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:400,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
       <div onClick={e => e.stopPropagation()} data-lineno-picker
@@ -113,14 +116,25 @@ function LineNoPicker({ photo, counts, onPick, onClose }) {
           </div>
           <button onClick={onClose} aria-label="Close" style={{width:42,height:42,borderRadius:12,background:"transparent",border:"1px solid #2a3550",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><IconX size={16} color="#c8d4e4"/></button>
         </div>
+        {proposals.length > 1 && (
+          <div data-lineno-proposals style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
+            {proposals.map(x => (
+              <button key={x.key} data-lineno-proposal={x.key} onClick={() => setTpl(x.key)}
+                style={{minHeight:40,padding:"6px 12px",borderRadius:999,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"'DM Sans',system-ui,sans-serif",
+                        background: tpl === x.key ? "rgba(56,189,248,.22)" : "#121829", border:`1.5px solid ${tpl === x.key ? "#38bdf8" : "#2a3550"}`, color: tpl === x.key ? "#f0f8ff" : "#c8d4e4"}}>
+                <b style={{color:"#F6BF26",marginRight:6}}>{x.letter}</b>{x.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div style={{display:"grid",gridTemplateColumns:"repeat(5, 1fr)",gap:8}}>
           {LINE_NOS.map(n => (
-            <button key={n} data-lineno={n} onClick={() => onPick(n)}
+            <button key={n} data-lineno={n} onClick={() => onPick(n, tpl)}
               style={{position:"relative",height:56,borderRadius:12,cursor:"pointer",fontSize:22,fontWeight:800,fontFamily:"'Oswald',sans-serif",
                       background: cur === n ? "#F6BF26" : "#161c2c", color: cur === n ? "#1a1400" : "#e6edf6",
-                      border:`1.5px solid ${cur === n ? "#F6BF26" : counts[n] ? "rgba(246,191,38,.45)" : "#2a3550"}`}}>
+                      border:`1.5px solid ${cur === n ? "#F6BF26" : cnt[n] ? "rgba(246,191,38,.45)" : "#2a3550"}`}}>
               {n}
-              {counts[n] > 0 && cur !== n && <span style={{position:"absolute",top:4,right:6,fontSize:10,fontWeight:700,color:"#d9b54a"}}>{counts[n]}</span>}
+              {cnt[n] > 0 && cur !== n && <span style={{position:"absolute",top:4,right:6,fontSize:10,fontWeight:700,color:"#d9b54a"}}>{cnt[n]}</span>}
             </button>
           ))}
         </div>
@@ -260,16 +274,18 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   // Scope box: about half its old height when short, and grows to fit what's written (owner, Dec 1).
   // the photo whose line-item number is being picked (key), and how many photos each number already has
   const [lineNoFor, setLineNoFor] = useState(null);
-  const lineNoCounts = useMemo(() => { const c = {}; scopePhotos.forEach(p => { if (p.lineNo) c[p.lineNo] = (c[p.lineNo] || 0) + 1; }); return c; }, [scopePhotos]);
-  const setPhotoLineNo = (key, n) => {
-    const apply = (list) => list.map(ph => photoKey(ph) === key ? (n ? { ...ph, lineNo: n } : (({ lineNo, ...rest }) => rest)(ph)) : ph);   // eslint-disable-line no-unused-vars
+  // the card's proposals, in order, with their line counts (a photo's # is a line number WITHIN one proposal)
+  const proposalList = useMemo(() => proposalKeys(templates).map((k, i, all) => ({ key: k, letter: all.length > 1 ? proposalLetter(i) : "", label: tplLabel(k), count: lineItems.filter(x => x.tpl === k).length })), [templates, lineItems]);
+  const lineNoCounts = useMemo(() => { const c = {}; scopePhotos.forEach(p => { const l = photoLine(p, proposalList); if (l) { c[l.tpl] = c[l.tpl] || {}; c[l.tpl][l.n] = (c[l.tpl][l.n] || 0) + 1; } }); return c; }, [scopePhotos, proposalList]);
+  const setPhotoLineNo = (key, n, tpl) => {
+    const apply = (list) => list.map(ph => photoKey(ph) === key ? (n ? { ...ph, lineNo: n, ...(tpl ? { lineTpl: tpl } : {}) } : (({ lineNo, lineTpl, ...rest }) => rest)(ph)) : ph);   // eslint-disable-line no-unused-vars
     updateField(s.id, ex => ({ scopePhotos: apply(ex.scopePhotos || ex.photos || []) })).catch(() => {});
     setScopePhotos(prev => apply(prev));
     markStopForPhotoSync(s.id);
     setLineNoFor(null);
   };
   // The card's photos for attaching to proposal line items (ProposalBlocks): key + tile picture + zone.
-  const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "", lineNo: p.lineNo || null })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
+  const proposalPhotos = useMemo(() => [...scopePhotos, ...addonPhotos].map((p) => ({ key: pkey(p), src: tileSrc(p), zone: p.zone || "", lineNo: p.lineNo || null, lineTpl: p.lineTpl || null })).filter((p) => p.key && p.src), [scopePhotos, addonPhotos]);
   // Measured only when the text changes or the box (re)appears — a stable callback ref, not every render.
   const sizeScopeBox = (el) => {
     if (!el) return;
@@ -2022,10 +2038,10 @@ ${combined}`);
                   <button onClick={e=>{e.stopPropagation();removeScopePhoto(i);}} style={{position:"absolute",top:4,right:4,width:24,height:24,borderRadius:12,background:"rgba(0,0,0,.7)",border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><IconX size={12} color="#ff6666"/></button>
                   <div style={{position:"absolute",bottom:4,left:4,display:"flex",gap:4}}>
                     {/* line-item number (owner, Dec 3) — replaced the ✎ button (tap the photo itself to mark it up) */}
-                    <button onClick={e=>{e.stopPropagation();setLineNoFor(photoKey(p));}} data-lineno-btn title={p.lineNo ? `Line item ${p.lineNo} — tap to change` : "Which line item is this photo for?"}
+                    <button onClick={e=>{e.stopPropagation();setLineNoFor(photoKey(p));}} data-lineno-btn title={p.lineNo ? `Line item ${lineLabel(p, proposalList)} — tap to change` : "Which line item is this photo for?"}
                       style={{minWidth:p.lineNo?30:undefined,padding:p.lineNo?"3px 9px":"5px 10px",borderRadius:6,border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",
                               background:p.lineNo?"#F6BF26":"rgba(0,0,0,.7)",color:p.lineNo?"#1a1400":"#ccc",fontSize:14,fontWeight:800,fontFamily:"'Oswald',sans-serif"}}>
-                      {p.lineNo ? p.lineNo : <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth={2.2} strokeLinecap="round"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>}
+                      {p.lineNo ? lineLabel(p, proposalList) : <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ccc" strokeWidth={2.2} strokeLinecap="round"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>}
                     </button>
                     <button onClick={e=>{e.stopPropagation(); if (prefersShareSheet()) sharePhoto(p,i+1,`scope_${i}`); else downloadPhoto(p,shareFileName(i+1, p),`scope_${i}`);}} disabled={dlSet.has(`scope_${i}`)} title="Download photo" style={{padding:"5px 10px",borderRadius:6,background:"rgba(0,0,0,.7)",border:"none",cursor:"pointer",opacity:dlSet.has(`scope_${i}`)?0.5:1}}><IconDownload size={13} color="#ccc"/></button>
                     {/* On/off for the exported Site Plan */}
@@ -2287,8 +2303,8 @@ ${combined}`);
           this for its "Move back to Route" action, which has no Route
           equivalent (a Route stop is already in Route). Null there. */}
       {lineNoFor && scopePhotos.some(ph => photoKey(ph) === lineNoFor) && (
-        <LineNoPicker photo={scopePhotos.find(ph => photoKey(ph) === lineNoFor)} counts={lineNoCounts}
-          onPick={(n) => setPhotoLineNo(lineNoFor, n)} onClose={() => setLineNoFor(null)} />
+        <LineNoPicker photo={scopePhotos.find(ph => photoKey(ph) === lineNoFor)} counts={lineNoCounts} proposals={proposalList}
+          onPick={(n, tpl) => setPhotoLineNo(lineNoFor, n, tpl)} onClose={() => setLineNoFor(null)} />
       )}
       {bottomExtra && (
         <div style={{flexShrink:0,padding:"8px 16px 0",background:"#0d0f18"}}>

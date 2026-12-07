@@ -44,6 +44,25 @@ const tplCat = (key) => String(key || "").split("|")[0];
    future Build List hand-off must call tagsForProposal() for each proposal instead of working tags out itself.
    (PHC / LC proposals: no rule given yet, so none — change here when the owner decides.) */
 export const tagsForProposal = (tplKeyStr, jobTags = []) => (tplCat(tplKeyStr) === "GTC" ? [...(jobTags || [])] : []);
+/* NUMBERING PER PROPOSAL (owner, Dec 7: "when I create a second proposal, I need a new line item 1"). Every proposal numbers its
+   own lines 1, 2, 3… A photo's "#" is then (proposal, number): saved as `lineNo` + `lineTpl` (the proposal's block key). With
+   two or more proposals on the card they get letters in order (A, B, C…) so a photo reads "B2" and the builder says
+   "PROPOSAL B". Photos numbered before this change have only `lineNo`, which was CARD-WIDE (line 7 = the 7th line counting
+   across proposals): photoLine() converts those on the fly, so nothing is lost. */
+export const proposalKeys = (templates = {}) => Object.keys(SINGLEOPS_TEMPLATES).flatMap((cat) => (templates[cat] || []).filter(Boolean).map((n) => tplKey(cat, n)));
+export const tplLabel = (key) => shortTpl(tplName(key));
+export const proposalLetter = (i) => String.fromCharCode(65 + (i % 26));
+/** props: [{ key, count }] in card order. → { tpl, n } or null (a photo with no number). */
+export function photoLine(p, props) {
+  if (!p || !p.lineNo) return null;
+  if (p.lineTpl) return { tpl: p.lineTpl, n: p.lineNo };
+  if ((props || []).length === 1) return { tpl: props[0].key, n: p.lineNo };
+  let left = p.lineNo;
+  for (const x of props || []) { if (left <= x.count) return { tpl: x.key, n: left }; left -= x.count; }
+  return { tpl: "", n: p.lineNo };
+}
+/** The small label on a photo: "3", or "B3" when the card has more than one proposal. */
+export const lineLabel = (p, props) => { const l = photoLine(p, props); if (!l) return ""; const i = (props || []).findIndex((x) => x.key === l.tpl); return (props || []).length > 1 && i >= 0 ? `${proposalLetter(i)}${l.n}` : String(l.n); };
 export const baseTpl = (name) => String(name || "").replace(/ #\d+$/, "");
 const nextCopy = (chosen, name) => { if (!chosen.includes(name)) return name; for (let k = 2; ; k++) { const n = `${name} #${k}`; if (!chosen.includes(n)) return n; } };
 const newId = () => `li_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -416,7 +435,7 @@ function QtyPad({ item, value, onSet, onClose }) {
    "Same as #n" button that copies the first TREE TAKE-DOWN line's target on that proposal (owner, Dec 7). */
 const STUMP_LINE = /stump|soil and seed|soil & seed/i;
 const TREE_REMOVAL = /take ?down|tree removal/i;
-function ProposalBuilder({ tkey, jobTags = [], start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
+function ProposalBuilder({ tkey, jobTags = [], letter = "", start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState("");
   const [confirmDel, setConfirmDel] = useState(null);
@@ -451,7 +470,7 @@ function ProposalBuilder({ tkey, jobTags = [], start = 0, items, standard, onAdd
     <div data-proposal-builder style={{ position: "fixed", inset: 0, zIndex: 350, background: "#0b0f1a", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", paddingTop: "max(10px, var(--safe-top, 0px), env(safe-area-inset-top))", background: "#0d1220", borderBottom: "1px solid #1f2a44" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8", letterSpacing: 1, fontFamily: F }}>{tplCat(tkey)} PROPOSAL</div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8", letterSpacing: 1, fontFamily: F }}>{tplCat(tkey)} PROPOSAL{letter ? ` ${letter}` : ""}</div>
           <div style={{ fontSize: 20, fontWeight: 700, color: "#fff", fontFamily: F, letterSpacing: 0.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shortTpl(name)}</div>
         </div>
         <button onClick={onClose} style={{ padding: "12px 18px", borderRadius: 12, background: "#10B981", border: "none", color: "#04140d", fontSize: 15, fontWeight: 800, fontFamily: F, letterSpacing: 1, cursor: "pointer" }}>DONE</button>
@@ -481,7 +500,7 @@ function ProposalBuilder({ tkey, jobTags = [], start = 0, items, standard, onAdd
               <button onClick={() => onEdit(it)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
                 <span style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: it.item ? "#eef3f9" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
                 <span style={{ display: "block", fontSize: 12.5, color: "#93a3b8", marginTop: 2, fontFamily: B }}>
-                  {[it.location, it.notes].filter(Boolean).join(" · ") || "Tap for where + a note"}{photoCounts[start + i + 1] ? ` · 📷 ${photoCounts[start + i + 1]}` : ""}
+                  {[it.location, it.notes].filter(Boolean).join(" · ") || "Tap for where + a note"}{photoCounts[i + 1] ? ` · 📷 ${photoCounts[i + 1]}` : ""}
                 </span>
               </button>
               <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
@@ -561,14 +580,15 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
   const [confirmRemove, setConfirmRemove] = useState(null);
   const [picker, setPicker] = useState(null);         // line id whose photos are being picked
   const [building, setBuilding] = useState(null);     // template key whose proposal builder is open
+  const blocks = useMemo(() => proposalKeys(templates), [templates]);
   // photos per # number (the photo's lineNo), for "📷 n" on each numbered line
-  const photoNoCounts = useMemo(() => { const c = {}; photos.forEach((p) => { if (p.lineNo) c[p.lineNo] = (c[p.lineNo] || 0) + 1; }); return c; }, [photos]);
+  // (per proposal: { [proposalKey]: { [n]: how many photos } })
+  const photoNoCounts = useMemo(() => { const props = blocks.map((k) => ({ key: k, count: lineItems.filter((x) => x.tpl === k).length })); const c = {}; photos.forEach((p) => { const l = photoLine(p, props); if (l) { c[l.tpl] = c[l.tpl] || {}; c[l.tpl][l.n] = (c[l.tpl][l.n] || 0) + 1; } }); return c; }, [photos, lineItems, blocks]);
   // photo key → how many lines use it (for the "already on another line" dot)
   const usedBy = useMemo(() => { const m = {}; lineItems.forEach((li) => (li.photos || []).forEach((k) => { (m[k] = m[k] || new Set()).add(li.id); })); return m; }, [lineItems]);
   const elsewhereFor = (id) => Object.fromEntries(Object.entries(usedBy).filter(([, ids]) => [...ids].some((x) => x !== id)).map(([k]) => [k, true]));
   const togglePhoto = (id, k) => setLineItems((prev) => prev.map((x) => (x.id === id ? { ...x, photos: toggleIn(x.photos || [], k) } : x)));
   const [note, setNote] = useState("");
-  const blocks = useMemo(() => Object.keys(SINGLEOPS_TEMPLATES).flatMap((cat) => (templates[cat] || []).filter(Boolean).map((n) => tplKey(cat, n))), [templates]);
   const byTpl = useMemo(() => {
     const out = {};
     lineItems.forEach((it, i) => { const k = it.tpl && blocks.includes(it.tpl) ? it.tpl : NONE; (out[k] = out[k] || []).push([it, i]); });
@@ -717,9 +737,9 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       {SHOW_LINE_ITEMS && (byTpl[NONE] || []).length > 0 && block(NONE)}
       {building && blocks.includes(building) && createPortal(
         <ProposalBuilder tkey={building} jobTags={jobTags} items={byTpl[building] || []}
-                         start={blocks.slice(0, blocks.indexOf(building)).reduce((t, k) => t + (byTpl[k] || []).length, 0)}
+                         letter={blocks.length > 1 ? proposalLetter(blocks.indexOf(building)) : ""}
                          standard={[...new Set(tplItemsFor(tplName(building)) || [])].length ? [...new Set(tplItemsFor(tplName(building)))] : recipes[baseTpl(tplName(building))]?.items || []}
-                         photoCounts={photoNoCounts}
+                         photoCounts={photoNoCounts[building] || {}}
                          onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: Date.now() }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
                          onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}
                          onMove={(it, dir) => {
