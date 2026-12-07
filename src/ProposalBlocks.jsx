@@ -399,6 +399,10 @@ function QtyPad({ item, value, onSet, onClose }) {
   );
 }
 
+/* Stump work lines (grinding, debris removal, soil & seed) usually cover the same trees as the removal: they get a
+   "Same as #n" button that copies the first TREE TAKE-DOWN line's target on that proposal (owner, Dec 7). */
+const STUMP_LINE = /stump|soil and seed|soil & seed/i;
+const TREE_REMOVAL = /take ?down|tree removal/i;
 function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState("");
@@ -414,6 +418,7 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMov
   const inCount = (name) => items.filter((it) => it.item === name).length;
   const add = (name) => { onAdd(name); setAdded(name); setTimeout(() => setAdded((a) => (a === name ? "" : a)), 1600); };
   const name = tplName(tkey);
+  const srcIdx = items.findIndex((x) => TREE_REMOVAL.test(x.item || "") && !STUMP_LINE.test(x.item || "") && (x.target || "").trim());
   const recentOnly = recent.items.filter((r) => !standard.includes(r)).slice(0, 10);
   const chipRow = (list, star) => (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -470,6 +475,18 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMov
               )}
             </div>
             <TargetField value={it.target || ""} onCommit={(v) => onTarget(it, v)} />
+            {(() => {   // stump lines: one tap copies the target of the tree removal on this proposal (owner, Dec 7)
+              if (!STUMP_LINE.test(it.item || "") || srcIdx < 0 || srcIdx === i) return null;
+              const src = items[srcIdx].target.trim();
+              if (src === (it.target || "").trim()) return <div data-copy-target-done style={{ marginTop: 6, fontSize: 12, color: "#7fe0a8", fontFamily: B }}>✓ Same target as #{start + srcIdx + 1}</div>;
+              return (
+                <button data-copy-target onClick={() => onTarget(it, src)}
+                        style={{ marginTop: 6, width: "100%", minHeight: 40, display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 10, background: "rgba(56,189,248,.10)", border: "1px dashed #2a4a66", color: "#bfe6ff", fontSize: 13, fontWeight: 600, fontFamily: B, cursor: "pointer", textAlign: "left" }}>
+                  <span style={{ fontSize: 15 }}>⧉</span>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Same as #{start + srcIdx + 1}: “{src}”</span>
+                </button>
+              );
+            })()}
             </div>
           ))}
         </div>

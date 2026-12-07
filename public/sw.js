@@ -1,4 +1,4 @@
-// v164: Field card quantity pad: decimal point (.25 / .5 / .75) and quick buttons 3, 6, 7.5, 9, 12, 15, 24.
+// v164: Field card quantity pad: decimal point (.25 / .5 / .75), quick buttons 3, 6, 7.5, 9, 12, 15, 24; stump lines get "Same as #n" to copy the tree removal's target.
 // v163: Dispatch: one tab bar on both pages (Shop Board | Schedule far left); weekends off never opens on Sat/Sun; zip → zone list built in; SingleOps uploads no longer depend on the workbook.
 // v162: Dispatch: new Schedule page (GTC backlog planner, shared by everyone); only Shop Board + Schedule tabs; light office look; Comms beside MAKE NOTE.
 // v161: Template items: Rejuvination = pruning + $300 coupon; RMVL Existing Debris = Existing Brush/Wood Removal + $300 coupon.

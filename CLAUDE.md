@@ -150,6 +150,10 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
 - DEC 7 (v164): QTY PAD DECIMALS — a "." key (bottom-left; Clear moved to the Cancel | Clear | SET row), "0." when pressed first,
   one point, max 2 decimals (.25 / .5 / .75), keyboard "." / "," too; quick buttons `QUICK_QTY` = 3, 6, 7.5, 9, 12, 15, 24 (owner).
   Quantities were already plain Numbers everywhere (qtyOf, − / +, OnsiteWindow), so 7.5 saves and syncs as is; − / + still step 1.
+- DEC 7 (v164): COPY TARGET TO STUMP LINES — in the builder, every stump-work row (`STUMP_LINE`: Stump Grinding / Stump Debris
+  Removal / Soil and Seed Installation) gets a "⧉ Same as #n: “…”" button under its Target box that copies the target of the
+  FIRST tree take-down row on that proposal that has one (`TREE_REMOVAL` = /take ?down|tree removal/, `srcIdx`); once equal it
+  reads "✓ Same target as #n"; editing the removal later shows the button again (nothing is changed without a tap).
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
