@@ -349,14 +349,27 @@ function TargetField({ value, onCommit }) {
 
 // QUANTITY PAD (owner, Dec 3: "I need to go from 3 up to 72 quite frequently"): tap the number → big keypad.
 // The first key REPLACES the old number (3 → tap 7, 2 → 72); quick buttons set a common amount at once.
+/* QUANTITY PAD (owner, Dec 7): a decimal point — he often sells .25, .5 or .75 — and quick buttons 3, 6, 7.5, 9, 12, 15, 24.
+   The first key REPLACES the old number; "." starts "0."; at most 2 digits after the point. */
+const QUICK_QTY = [3, 6, 7.5, 9, 12, 15, 24];
+const padNum = (t) => { const n = parseFloat(t); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
 function QtyPad({ item, value, onSet, onClose }) {
   const [txt, setTxt] = useState(String(value));
   const [fresh, setFresh] = useState(true);
-  const press = (d) => { setTxt((t) => { const n = (fresh || t === "0" ? "" : t) + d; return n.slice(0, 5); }); setFresh(false); };
+  const press = (d) => {
+    setTxt((t) => {
+      const base = fresh || t === "0" ? "" : t;
+      if (d === ".") return base.includes(".") ? base : (base || "0") + ".";
+      const dot = base.indexOf(".");
+      if (dot >= 0 && base.length - dot > 2) return base;          // two decimal places is plenty (.25, .75)
+      return (base + d).slice(0, 7);
+    });
+    setFresh(false);
+  };
   const back = () => { setFresh(false); setTxt((t) => (t.length > 1 ? t.slice(0, -1) : "0")); };
-  const n = Math.max(0, parseInt(txt, 10) || 0);
+  const n = padNum(txt);
   useEffect(() => {
-    const k = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === "Backspace") back(); else if (e.key === "Enter") onSet(n); else if (e.key === "Escape") onClose(); };
+    const k = (e) => { if (/^\d$/.test(e.key) || e.key === "." || e.key === ",") press(e.key === "," ? "." : e.key); else if (e.key === "Backspace") back(); else if (e.key === "Enter") onSet(n); else if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   });
   const key = { height: 62, borderRadius: 14, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 26, fontWeight: 700, fontFamily: F, cursor: "pointer" };
@@ -364,20 +377,21 @@ function QtyPad({ item, value, onSet, onClose }) {
     <div data-qty-pad onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 480, background: "#0d1220", borderTop: "1px solid #253049", borderRadius: "18px 18px 0 0", padding: "14px 14px", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
         <div style={{ fontSize: 12.5, color: "#93a3b8", fontFamily: B, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Quantity · {item}</div>
-        <div data-pad-value style={{ fontSize: 44, fontWeight: 800, color: fresh ? "#7d8ca3" : "#fff", fontFamily: F, textAlign: "center", margin: "4px 0 10px" }}>{n}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6, marginBottom: 10 }}>
-          {[5, 10, 15, 20, 25, 50, 100].map((q) => (
-            <button key={q} onClick={() => onSet(q)} style={{ height: 40, borderRadius: 10, background: "rgba(56,189,248,.12)", border: "1px solid #2a4a66", color: "#bfe6ff", fontSize: 14, fontWeight: 700, fontFamily: F, cursor: "pointer", padding: 0 }}>{q}</button>
+        <div data-pad-value style={{ fontSize: 44, fontWeight: 800, color: fresh ? "#7d8ca3" : "#fff", fontFamily: F, textAlign: "center", margin: "4px 0 10px" }}>{fresh ? n : txt}</div>
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${QUICK_QTY.length}, 1fr)`, gap: 6, marginBottom: 10 }}>
+          {QUICK_QTY.map((q) => (
+            <button key={q} data-pad-quick={q} onClick={() => onSet(q)} style={{ height: 40, borderRadius: 10, background: "rgba(56,189,248,.12)", border: "1px solid #2a4a66", color: "#bfe6ff", fontSize: 14, fontWeight: 700, fontFamily: F, cursor: "pointer", padding: 0 }}>{q}</button>
           ))}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} data-pad-key={d} onClick={() => press(d)} style={key}>{d}</button>)}
-          <button onClick={() => { setTxt("0"); setFresh(false); }} style={{ ...key, fontSize: 16, color: "#c8d4e4" }}>Clear</button>
+          <button data-pad-key="." onClick={() => press(".")} aria-label="Decimal point" style={{ ...key, fontSize: 34 }}>.</button>
           <button data-pad-key="0" onClick={() => press("0")} style={key}>0</button>
           <button onClick={back} aria-label="Delete a digit" style={{ ...key, fontSize: 22 }}>⌫</button>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8, marginTop: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 8, marginTop: 10 }}>
           <button onClick={onClose} style={{ height: 54, borderRadius: 14, background: "transparent", border: "1px solid #2a3550", color: "#c8d4e4", fontSize: 15, fontWeight: 700, fontFamily: B, cursor: "pointer" }}>Cancel</button>
+          <button onClick={() => { setTxt("0"); setFresh(false); }} style={{ height: 54, borderRadius: 14, background: "transparent", border: "1px solid #2a3550", color: "#c8d4e4", fontSize: 15, fontWeight: 700, fontFamily: B, cursor: "pointer" }}>Clear</button>
           <button data-pad-set onClick={() => onSet(n)} style={{ height: 54, borderRadius: 14, background: "#10B981", border: "none", color: "#04140d", fontSize: 17, fontWeight: 800, fontFamily: F, letterSpacing: 1, cursor: "pointer" }}>SET {n}</button>
         </div>
       </div>

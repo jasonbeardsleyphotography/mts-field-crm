@@ -147,6 +147,9 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   names only, no prices — the repo is public). Picking a template now ADDS those rows at once even with SHOW_LINE_ITEMS off (qty 0,
   coupons 1); removing it drops only its untouched rows. 4 new templates added to SINGLEOPS_TEMPLATES (01GTC:RMVL, 02GTC:Rejuvination,
   Restoration, Shear); 4 item names added to SINGLEOPS_ITEMS. PHC - Blank has no items. Re-read SingleOps when templates change.
+- DEC 7 (v164): QTY PAD DECIMALS — a "." key (bottom-left; Clear moved to the Cancel | Clear | SET row), "0." when pressed first,
+  one point, max 2 decimals (.25 / .5 / .75), keyboard "." / "," too; quick buttons `QUICK_QTY` = 3, 6, 7.5, 9, 12, 15, 24 (owner).
+  Quantities were already plain Numbers everywhere (qtyOf, − / +, OnsiteWindow), so 7.5 saves and syncs as is; − / + still step 1.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
