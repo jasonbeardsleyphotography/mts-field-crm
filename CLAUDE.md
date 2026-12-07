@@ -173,6 +173,21 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   in `SINGLEOPS_TEMPLATES`; the two TICK + MOSQUITO templates were filed under PHC (owner may move them to LC).
 
 ## Sync notes
+- PROPOSAL DATA SYNCS ITEM BY ITEM (owner, Dec 7: "the template section does not seem to be syncing"; `src/cardMerge.js`).
+  Was: the background pull took the WHOLE `templates` / `lineItems` from the copy with the newer savedAt; an open card never took
+  anything in (and its next save wrote its old list back over the newer one); opening a card used another device's templates only
+  if this one had none. Proven with a two-device Playwright test sharing a fake Drive ($SP/twodev.cjs pattern): the phone's new
+  template vanished, the laptop's never reached the phone, a removal never arrived. Now: OnsiteWindow's `setLineItems` /
+  `setTemplates` are STAMPING wrappers (raw setters `setLineItemsRaw` / `setTemplatesRaw`): changed items get `at`, removed items a
+  tombstone in `lineItemsDel` {id: ms}, template picks/removals `templatesAt` {"GTC|name": {on, at}} (kept in refs, saved with the
+  record). `mergeProposal(x, y)` merges item by item (newest `at` wins, a tombstone beats anything older, tombstones kept 180 days;
+  UNSTAMPED old data keeps the old rule = follows the copy saved last, so earlier removals don't come back). Used by: IDB hydration
+  + Drive-on-open (`takeProposal`), the App background pull (which also queues a push back when its merge differs from Drive's
+  copy, so the other device gets the merged card), and an open card (App's "mts-field-synced" event now carries
+  `detail.ids` of the visits it pulled; the card re-reads and merges itself). ALWAYS change line items / templates through
+  setLineItems / setTemplates in the card, never the raw setters, or the change isn't stamped and can lose a merge.
+  Morning simulation before / after (same machine, 3 runs each): card open 760–961 ms vs 820–953 ms, long tasks 41–43 vs 44 —
+  no difference beyond run-to-run noise.
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed

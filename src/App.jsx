@@ -9,6 +9,7 @@ import { saveAppState, loadAppState, loadFieldFromDrive, listFieldFiles, onSyncS
 import { loadField, listFieldIds, updateField, getDirtyFieldIds, deleteFieldDB, deleteField } from "./fieldStore";
 import { startPhotoSyncWatcher } from "./photoSync";
 import { photoKey } from "./imageUtils";
+import { mergeProposal, proposalSig } from "./cardMerge";
 import { startVideoQueueWatcher, pendingCount as videoPendingCount, onQueueChange as onVideoQueueChange, deleteVideoQueueDB } from "./videoQueue";
 import { pruneLog as pruneVideoLog } from "./videoLog";
 import UploadTracker from "./UploadTracker";
@@ -1382,6 +1383,7 @@ export default function App() {
       // loading every visit record in full (1,400+ of them, photos included)
       // on every pull just to see whether it's empty.
       const localIds = new Set(await listFieldIds().catch(() => []));
+      const pulledIds = [], pushBack = new Set();
       for (const f of (files || [])) {
         const id = f.name.replace(/\.json$/, "");
         const localEmpty = !localIds.has(id);
@@ -1488,8 +1490,14 @@ export default function App() {
                 // them on the way back down. Union by pin id, and let a
                 // hand-corrected position win over a raw GPS one.
                 mapPins: unionPins(ex.mapPins, data.mapPins, cloudNewer),
+                // Line items + templates merged ITEM BY ITEM (cardMerge.js) — not the whole list from the newer side,
+                // which dropped one device's work when two devices both touched a card (owner, Dec 7).
+                ...(() => { const mp = mergeProposal(ex, data); if (proposalSig(mp) !== proposalSig(data)) pushBack.add(id); return mp; })(),
               };
             }).catch(() => {});
+            pulledIds.push(id);
+            // This copy had changes Drive's copy didn't: send the merged card back up, or the other device never gets them.
+            if (pushBack.has(id)) queueFieldDriveSync(token, id);
             // Record the modifiedTime we just pulled so we don't re-download
             // this file until Drive changes it again.
             if (remoteTs) { seen[id] = remoteTs; seenChanged = true; }
@@ -1498,7 +1506,7 @@ export default function App() {
       }
       if (seenChanged) saveRemoteSeen(seen);
       setLastSyncTime(Date.now());
-      window.dispatchEvent(new CustomEvent("mts-field-synced"));
+      window.dispatchEvent(new CustomEvent("mts-field-synced", { detail: { ids: pulledIds } }));   // an open card merges its own
     } catch(e) { console.warn("Pull failed:", e); flog("bg: Drive sync failed", e?.message); }
     finally {
       flog("bg: Drive sync finished", `${Date.now() - _pt}ms`);

@@ -15,6 +15,7 @@ import { buildShareUrl, buildStreamUrl } from "./driveUpload";
 import DriveVideo from "./DriveVideo";
 import VideoSummary from "./VideoSummary";
 import { flog } from "./freezeLog";
+import { stampLineItems, stampTemplates, mergeProposal, proposalSig } from "./cardMerge";
 
 function _driveFileId(url) {
   const m = (url || "").match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
@@ -187,7 +188,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   // notes above. Free text stays the source of truth — these are a machine-
   // readable summary of it, meant to feed future automation (proposal
   // building, etc.) without requiring separate data entry.
-  const [lineItems, setLineItems] = useState(fd.lineItems || []);
+  const [lineItems, setLineItemsRaw] = useState(fd.lineItems || []);
   const [suggestedItems, setSuggestedItems] = useState([]); // pending AI suggestions awaiting tap-to-confirm
   const [extractLoading, setExtractLoading] = useState(false);   // the template block reading notes (key), or false
   const [extractKey, setExtractKey] = useState(null);            // which block the last error belongs to
@@ -197,7 +198,39 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   const [jobTags, setJobTags] = useState(fd.jobTags || []);
   // Proposal templates picked for this visit: { GTC: [..], PHC: [..], LC: [..] }
   // — one or more per category ("" = a dropdown with nothing chosen yet).
-  const [templates, setTemplates] = useState(fd.templates || {});
+  const [templates, setTemplatesRaw] = useState(fd.templates || {});
+  /* SYNC BY ITEM (owner, Dec 7 — "the template section does not seem to be syncing"): every line-item / template change made
+     HERE is stamped (cardMerge.js): changed items get `at`, removed items a tombstone in lineItemsDel, picked / removed
+     templates a stamp in templatesAt. Copies coming in (this phone's storage, Drive on open, the background sync while the
+     card is open) are MERGED item by item via takeProposal — never taken or ignored as a whole list. */
+  const lineDelRef = useRef(fd.lineItemsDel || {});
+  const tplAtRef = useRef(fd.templatesAt || {});
+  const savedAtRef = useRef(fd.savedAt || 0);
+  const setLineItems = useCallback((u) => setLineItemsRaw((prev) => {
+    const next = typeof u === "function" ? u(prev) : u;
+    if (next === prev) return prev;
+    const r = stampLineItems(prev, next, lineDelRef.current); lineDelRef.current = r.del; return r.items;
+  }), []);
+  const setTemplates = useCallback((u) => setTemplatesRaw((prev) => {
+    const next = typeof u === "function" ? u(prev) : u;
+    if (next === prev) return prev;
+    tplAtRef.current = stampTemplates(prev, next, tplAtRef.current); return next;
+  }), []);
+  const takeProposal = useCallback((other) => {
+    if (!other || !(other.lineItems || other.templates || other.lineItemsDel || other.templatesAt)) return;
+    const mine = () => ({ lineItemsDel: lineDelRef.current, templatesAt: tplAtRef.current, savedAt: savedAtRef.current });
+    setLineItemsRaw((prev) => {
+      const m = mergeProposal({ ...mine(), lineItems: prev, templates: {} }, { ...other, templates: {}, templatesAt: {} });
+      lineDelRef.current = m.lineItemsDel;
+      return proposalSig({ lineItems: m.lineItems }) === proposalSig({ lineItems: prev }) ? prev : m.lineItems;
+    });
+    setTemplatesRaw((prev) => {
+      const m = mergeProposal({ ...mine(), templates: prev, lineItems: [] }, { ...other, lineItems: [], lineItemsDel: {} });
+      tplAtRef.current = m.templatesAt;
+      return proposalSig({ templates: m.templates }) === proposalSig({ templates: prev }) ? prev : m.templates;
+    });
+    savedAtRef.current = Math.max(savedAtRef.current || 0, other.savedAt || 0);
+  }, []);
   // Times the iPhone Video button opened the Camera app for this visit. The
   // recording itself lives in Photos; this is the record that it happened.
   // Written through updateField (atomic per card, and synced to Drive), so it
@@ -305,6 +338,19 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   const [rejectConfirm, setRejectConfirm] = useState(false);
   const [jobNotesOpen, setJobNotesOpen] = useState(false);
 
+
+  // The background Drive sync names the visits it just brought down; if this card is one of them, merge the other
+  // device's line items / templates into what's on screen (before: an open card never saw them, and its next save
+  // wrote the old list back over them).
+  useEffect(() => {
+    const on = (e) => {
+      const ids = e?.detail?.ids;
+      if (!Array.isArray(ids) || !ids.includes(s.id)) return;
+      loadField(s.id).then((d) => { if (d) takeProposal(d); }).catch(() => {});
+    };
+    window.addEventListener("mts-field-synced", on);
+    return () => window.removeEventListener("mts-field-synced", on);
+  }, [s.id, takeProposal]);
 
   // ── CONFIDENCE INDICATOR ────────────────────────────────────────────────
   const [cloudSynced, setCloudSynced] = useState(() => !getDirtyFieldIds().includes(s.id));
@@ -440,8 +486,10 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
       videoUrls,
       audioClips,
       lineItems,
+      lineItemsDel: lineDelRef.current,
       jobTags,
       templates,
+      templatesAt: tplAtRef.current,
       mapPins,
       aiScopeSummary: aiScopeResult,
       aiAddonEmail: aiAddonResult,
@@ -487,8 +535,10 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           videoUrls: latest.videoUrls,
           audioClips: latest.audioClips,
           lineItems: latest.lineItems,
+          lineItemsDel: latest.lineItemsDel,
           jobTags: latest.jobTags,
           templates: latest.templates,
+          templatesAt: latest.templatesAt,
           mapPins: latest.mapPins,
           aiScopeSummary: latest.aiScopeSummary,
           aiAddonEmail: latest.aiAddonEmail,
@@ -498,6 +548,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         // mergeField is queued — photos in IDB are preserved by the
         // shallow-merge in fieldStore (existing photos stay because
         // textPartial doesn't include those keys).
+        savedAtRef.current = Date.now();
         mergeField(s.id, latestTextOnly).then(() => {
           try { window.dispatchEvent(new CustomEvent("mts-field-synced")); } catch {}
         });
@@ -591,8 +642,10 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         videoUrls: d.videoUrls,
         audioClips: d.audioClips,
         lineItems: d.lineItems,
+        lineItemsDel: d.lineItemsDel,
         jobTags: d.jobTags,
         templates: d.templates,
+        templatesAt: d.templatesAt,
         aiScopeSummary: d.aiScopeSummary,
         aiAddonEmail: d.aiAddonEmail,
       }).catch(() => {});
@@ -635,8 +688,10 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           videoUrls: d.videoUrls,
           audioClips: d.audioClips,
           lineItems: d.lineItems,
+          lineItemsDel: d.lineItemsDel,
           jobTags: d.jobTags,
           templates: d.templates,
+          templatesAt: d.templatesAt,
           aiScopeSummary: d.aiScopeSummary,
           aiAddonEmail: d.aiAddonEmail,
         }).catch(() => {});
@@ -688,7 +743,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         if (data.addonNotes)      setAddonNotes(prev => prev || data.addonNotes);
         if (data.aiScopeSummary)  setAiScopeResult(prev => prev || data.aiScopeSummary);
         if ((data.mapPins || []).length) setMapPins(prev => prev.length ? prev : data.mapPins);
-        if (data.templates && Object.keys(data.templates).length) setTemplates(prev => Object.keys(prev).length ? prev : data.templates);
+        takeProposal(data);   // line items + templates, merged item by item
         if ((data.iphoneVideoLog || []).length) setIphoneVideoLog(prev => prev.length ? prev : data.iphoneVideoLog);
         if (data.videoSummaries && Object.keys(data.videoSummaries).length) setVideoSummaries(prev => ({ ...data.videoSummaries, ...prev }));
         if (data.aiAddonEmail)    setAiAddonResult(prev => prev || data.aiAddonEmail);
@@ -707,7 +762,6 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         if (idbAddonPhotos.length) setAddonPhotos(prev => mergeByKey(idbAddonPhotos, prev, photoKey));
         if (idbAudioClips.length)  setAudioClips(prev => mergeByKey(idbAudioClips, prev, a => a.ts || a.timestamp || a.url));
         if (idbVideoUrls.length)   setVideoUrls(prev => prev.length === 0 ? idbVideoUrls : Array.from(new Set([...idbVideoUrls, ...prev])));
-        if (idbLineItems.length)   setLineItems(prev => mergeByKey(idbLineItems, prev, li => li.id));
         if (idbJobTags.length)     setJobTags(prev => Array.from(new Set([...idbJobTags, ...prev])));
 
         // ── RECOVERY CHECK ──────────────────────────────────────────────
@@ -798,7 +852,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           addonPhotos: mergeByKey(cloud.addonPhotos, local.addonPhotos, photoKey),
           audioClips:  mergeByKey(cloud.audioClips,  local.audioClips, a => a.ts || a.timestamp || a.url),
           videoUrls:   Array.from(new Set([...(cloud.videoUrls || []), ...(local.videoUrls || [])])),
-          lineItems:   mergeByKey(cloud.lineItems, local.lineItems, li => li.id),
+          ...mergeProposal(local, cloud),   // lineItems, lineItemsDel, templates, templatesAt — item by item
           jobTags:     Array.from(new Set([...(cloud.jobTags || []), ...(local.jobTags || [])])),
           mapPins:     mergeByKey(cloud.mapPins, local.mapPins, p => p.id),
         };
@@ -813,9 +867,8 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         if (merged.videoUrls?.length) setVideoUrls(prev => Array.from(new Set([...merged.videoUrls, ...prev])));
         else if (cloud.videoUrl) setVideoUrls(prev => prev.length === 0 ? [cloud.videoUrl] : prev);
         if (merged.audioClips?.length) setAudioClips(prev => mergeByKey(merged.audioClips, prev, a => a.ts || a.timestamp || a.url));
-        if (merged.lineItems?.length) setLineItems(prev => mergeByKey(merged.lineItems, prev, li => li.id));
         if (merged.jobTags?.length) setJobTags(prev => Array.from(new Set([...merged.jobTags, ...prev])));
-        if (cloud.templates && Object.keys(cloud.templates).length) setTemplates(prev => Object.keys(prev).length ? prev : cloud.templates);
+        takeProposal({ ...merged, savedAt: cloud.savedAt });
         if (cloud.aiScopeSummary) setAiScopeResult(prev => prev || cloud.aiScopeSummary);
         if (cloud.aiAddonEmail) setAiAddonResult(prev => prev || cloud.aiAddonEmail);
         // Route through the per-stop write queue so this can't clobber
@@ -827,7 +880,6 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           const exAddon = ex.addonPhotos || [];
           const exAudio = ex.audioClips || [];
           const exVids  = ex.videoUrls || (ex.videoUrl ? [ex.videoUrl] : []);
-          const exLineItems = ex.lineItems || [];
           const exJobTags = ex.jobTags || [];
           return {
             ...merged,
@@ -835,7 +887,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
             addonPhotos: mergeByKey(merged.addonPhotos || [], exAddon, photoKey),
             audioClips:  mergeByKey(merged.audioClips  || [], exAudio, a => a.ts || a.timestamp || a.url),
             videoUrls:   Array.from(new Set([...(merged.videoUrls || []), ...exVids])),
-            lineItems:   mergeByKey(merged.lineItems || [], exLineItems, li => li.id),
+            ...mergeProposal(ex, merged),
             jobTags:     Array.from(new Set([...(merged.jobTags || []), ...exJobTags])),
           };
         }).catch(() => {});
