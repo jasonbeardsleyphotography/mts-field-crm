@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { IconX, IconSparkles } from "./icons";
-import { SINGLEOPS_ITEMS, SINGLEOPS_TEMPLATES, itemsForCat } from "./singleOpsCatalog";
+import { SINGLEOPS_ITEMS, SINGLEOPS_TEMPLATES, itemsForCat, jobTagColor } from "./singleOpsCatalog";
 import { useTemplateRecipes, setTemplateRecipe } from "./templateRecipes";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -35,6 +35,17 @@ const pushRecent = (it) => {
 const tplKey = (cat, name) => `${cat}|${name}`;
 const tplName = (key) => String(key || "").split("|").slice(1).join("|");
 const tplCat = (key) => String(key || "").split("|")[0];
+/* The SAME template can be on a card more than once (owner, Dec 7: "I need to generate multiples of 1 type of template").
+   Each copy is its own entry in templates[cat] with its own line items: the first is the plain name, later ones read
+   "02GTC:Risk #2", "#3"… — a plain name, so the keys, sync and stamps all work unchanged. baseTpl() = the real SingleOps
+   template name, for everything that looks a template up (its items, its saved recipe). */
+/* JOB TAGS ON A PROPOSAL (owner, Dec 7): the card keeps ONE list of job tags for the whole visit, and for now EVERY tag goes
+   on EVERY GTC proposal — however many there are and whichever templates they use. This is the one place that says so: the
+   future Build List hand-off must call tagsForProposal() for each proposal instead of working tags out itself.
+   (PHC / LC proposals: no rule given yet, so none — change here when the owner decides.) */
+export const tagsForProposal = (tplKeyStr, jobTags = []) => (tplCat(tplKeyStr) === "GTC" ? [...(jobTags || [])] : []);
+export const baseTpl = (name) => String(name || "").replace(/ #\d+$/, "");
+const nextCopy = (chosen, name) => { if (!chosen.includes(name)) return name; for (let k = 2; ; k++) { const n = `${name} #${k}`; if (!chosen.includes(n)) return n; } };
 const newId = () => `li_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 const blankRow = (it) => !(it.target || "").trim() && !(it.location || "").trim() && !(it.notes || "").trim();
 /** "2 Silver Maple · Back" — how a row reads. */
@@ -284,7 +295,7 @@ export const templateItems = {
   "TICK + MOSQUITO - MAY - SEPTEMBER": ["MAY - Tick and Mosquito", "JUNE - Tick and Mosquito", "JULY - Tick and Mosquito", "AUGUST - Tick and Mosquito", "SEPTEMBER - Tick and Mosquito", "NYSDEC"]
 };
 // SingleOps sometimes stores a template name with a trailing space ("TICK + MOSQUITO - MARCH - NOV ").
-const tplItemsFor = (name) => templateItems[String(name || "").trim()];
+const tplItemsFor = (name) => templateItems[baseTpl(String(name || "").trim())];
 /** "01GTC:Risk" → "Risk", "PHC - Boxwood4" → "Boxwood4", "LC 6 + A&C" → "6 + A&C". */
 export const shortTpl = (name) => String(name || "").replace(/^\d*\s*(GTC|PHC|LC)\s*[:\-–]\s*/i, "").replace(/^(LC)\s+/i, "").trim() || name;
 
@@ -405,7 +416,7 @@ function QtyPad({ item, value, onSet, onClose }) {
    "Same as #n" button that copies the first TREE TAKE-DOWN line's target on that proposal (owner, Dec 7). */
 const STUMP_LINE = /stump|soil and seed|soil & seed/i;
 const TREE_REMOVAL = /take ?down|tree removal/i;
-function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
+function ProposalBuilder({ tkey, jobTags = [], start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState("");
   const [confirmDel, setConfirmDel] = useState(null);
@@ -446,6 +457,14 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMov
         <button onClick={onClose} style={{ padding: "12px 18px", borderRadius: 12, background: "#10B981", border: "none", color: "#04140d", fontSize: 15, fontWeight: 800, fontFamily: F, letterSpacing: 1, cursor: "pointer" }}>DONE</button>
       </div>
       <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: "12px 14px", paddingBottom: "max(24px, env(safe-area-inset-bottom))" }}>
+        {tagsForProposal(tkey, jobTags).length > 0 && (
+          <div data-proposal-tags style={{ marginBottom: 4 }}>
+            <div style={{ ...label, marginTop: 2 }}>Job tags · on every GTC proposal on this card</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+              {tagsForProposal(tkey, jobTags).map((t) => <span key={t} style={{ padding: "4px 9px", borderRadius: 7, background: `color-mix(in srgb, ${jobTagColor(t)} 22%, #0b0f1a)`, border: `1px solid ${jobTagColor(t)}`, color: "#eef3f9", fontSize: 11.5, fontWeight: 700, fontFamily: B }}>{t}</span>)}
+            </div>
+          </div>
+        )}
         <div style={label}>Line items on this proposal · {items.length}</div>
         {!items.length && <div style={{ fontSize: 13, color: "#7d8ca3", padding: "6px 2px 10px", fontFamily: B }}>Nothing yet — add line items below.</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -535,7 +554,7 @@ function ProposalBuilder({ tkey, start = 0, items, standard, onAdd, onQty, onMov
   );
 }
 
-export default function ProposalBlocks({ templates, setTemplates, lineItems, setLineItems, token, photos = [],
+export default function ProposalBlocks({ templates, setTemplates, lineItems, setLineItems, jobTags = [], token, photos = [],
                                          suggestions = [], onAccept, onAcceptAll, onDismiss, onFromNotes, fromNotesBusy, fromNotesError }) {
   const recipes = useTemplateRecipes(token);
   const [sheet, setSheet] = useState(null);           // { item, isNew }
@@ -563,15 +582,16 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
 
   const addTemplate = (cat, name) => {
     const chosen = (templates[cat] || []).filter(Boolean);
-    if (!name || chosen.includes(name)) return;
-    setTemplates((prev) => ({ ...prev, [cat]: [...(prev[cat] || []).filter(Boolean), name] }));
+    if (!name) return;
+    const entry = nextCopy(chosen, name);          // a second pick of the same template becomes "… #2" (its own proposal)
+    setTemplates((prev) => ({ ...prev, [cat]: [...(prev[cat] || []).filter(Boolean), entry] }));
     // the template's own SingleOps items always load (owner, Dec 3); saved recipes only while the old blocks are on
     const usual = tplItemsFor(name) || (SHOW_LINE_ITEMS ? recipes[name]?.items || [] : []);
     if (usual.length) {
-      const key = tplKey(cat, name);
+      const key = tplKey(cat, entry);
       const at = Date.now();
       setLineItems((prev) => [...prev, ...usual.map((item, i) => ({ id: newId(), tpl: key, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: at + i }))]);
-      flash(`Added ${usual.length} line item${usual.length === 1 ? "" : "s"} from ${shortTpl(name)}.`);
+      flash(`Added ${usual.length} line item${usual.length === 1 ? "" : "s"} from ${shortTpl(entry)}.`);
     }
   };
   // Removing a template never loses work: rows you filled in move to "Not on a template yet";
@@ -587,7 +607,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
   };
   const saveUsual = (key) => {
     const items = (byTpl[key] || []).map((it) => it.item).filter(Boolean);
-    setTemplateRecipe(token, tplName(key), items);
+    setTemplateRecipe(token, baseTpl(tplName(key)), items);
     flash(items.length ? `Saved: picking ${tplName(key)} will add these ${items.length} items.` : `Cleared the usual items for ${tplName(key)}.`);
   };
   const save = (it) => {
@@ -620,7 +640,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
     }
     const rows = byTpl[key] || [];
     const sugg = suggestions.filter((sItem) => (sItem.tpl || NONE) === key);
-    const name = tplName(key), usual = recipes[name]?.items || [];
+    const name = tplName(key), usual = recipes[baseTpl(name)]?.items || [];
     const sameAsUsual = usual.length && rows.length === usual.length && rows.every((r, i) => r.item === usual[i]);
     return (
       <div key={key || "none"} data-block={key || "none"} style={{ marginTop: 10, borderRadius: 12, border: `1px solid ${key ? "rgba(56,189,248,.35)" : "rgba(246,191,38,.35)"}`, background: "#0b0f1a", overflow: "hidden" }}>
@@ -687,7 +707,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
             <select key={cat} value="" aria-label={`Add a ${cat} template`} onChange={(e) => addTemplate(cat, e.target.value)}
                     style={{ flex: 1, minWidth: 0, height: 40, padding: "0 10px", borderRadius: 8, background: "#0e1120", border: "1px solid rgba(56,189,248,.35)", color: "#e6f6ff", fontSize: 16, fontWeight: 700, fontFamily: B, letterSpacing: 0.3, outline: "none" }}>
               <option value="" disabled hidden>+ {cat}</option>
-              {options.map((o) => <option key={o} value={o} disabled={chosen.includes(o)}>{o}{recipes[o]?.items?.length ? ` (${recipes[o].items.length} usual)` : ""}</option>)}
+              {options.map((o) => { const n = chosen.filter((x) => baseTpl(x) === o).length; return <option key={o} value={o}>{n ? `✓${n > 1 ? ` ×${n}` : ""} ` : ""}{o}{recipes[o]?.items?.length ? ` (${recipes[o].items.length} usual)` : ""}</option>; })}
             </select>
           );
         })}
@@ -696,9 +716,9 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       {blocks.map(block)}
       {SHOW_LINE_ITEMS && (byTpl[NONE] || []).length > 0 && block(NONE)}
       {building && blocks.includes(building) && createPortal(
-        <ProposalBuilder tkey={building} items={byTpl[building] || []}
+        <ProposalBuilder tkey={building} jobTags={jobTags} items={byTpl[building] || []}
                          start={blocks.slice(0, blocks.indexOf(building)).reduce((t, k) => t + (byTpl[k] || []).length, 0)}
-                         standard={[...new Set(tplItemsFor(tplName(building)) || [])].length ? [...new Set(tplItemsFor(tplName(building)))] : recipes[tplName(building)]?.items || []}
+                         standard={[...new Set(tplItemsFor(tplName(building)) || [])].length ? [...new Set(tplItemsFor(tplName(building)))] : recipes[baseTpl(tplName(building))]?.items || []}
                          photoCounts={photoNoCounts}
                          onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: Date.now() }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
                          onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}
@@ -717,7 +737,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
       )}
       {/* portal: the card's scroll body is transformed (swipe), which would trap a fixed sheet inside it, under the bars */}
       {sheet && createPortal(
-        <LineItemSheet item={sheet.item} blocks={blocks} usual={recipes[tplName(sheet.item.tpl)]?.items || []}
+        <LineItemSheet item={sheet.item} blocks={blocks} usual={recipes[baseTpl(tplName(sheet.item.tpl))]?.items || []}
                        photos={photos} elsewhere={elsewhereFor(sheet.item.id)}
                        onSave={save} onDelete={sheet.isNew ? null : () => remove(sheet.item.id)} onClose={() => setSheet(null)} />, document.body
       )}

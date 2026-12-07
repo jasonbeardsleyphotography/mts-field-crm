@@ -1506,7 +1506,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
     const combined = `${scopeNotes || ""}\n${addonNotes || ""}`.trim();
     setExtractKey(tpl || null);
     if (!combined) { setExtractError("Write the scope notes first."); return; }
-    const tplName = tpl ? String(tpl).split("|").slice(1).join("|") : "";
+    const tplName = tpl ? String(tpl).split("|").slice(1).join("|").replace(/ #\d+$/, "") : "";
     const catalogFor = (k) => (k ? itemsForCat(String(k).split("|")[0]) : SINGLEOPS_ITEMS);   // a template only picks from its own operation's item groups
     setExtractLoading(tpl || true);
     setExtractError(null);
@@ -2198,7 +2198,7 @@ ${combined}`);
             (ProposalBlocks.jsx), so the proposal skill can read what to build.
             Replaces the old hidden whole-card Line Items panel; items it saved
             show under "Not on a template yet". Above the tags and the site map. */}
-        <ProposalBlocks templates={templates} setTemplates={setTemplates} lineItems={lineItems} setLineItems={setLineItems} token={token} photos={proposalPhotos}
+        <ProposalBlocks templates={templates} setTemplates={setTemplates} lineItems={lineItems} setLineItems={setLineItems} jobTags={jobTags} token={token} photos={proposalPhotos}
           suggestions={suggestedItems} onAccept={acceptSuggestedItem} onAcceptAll={acceptAllSuggested} onDismiss={dismissSuggestedItem}
           onFromNotes={extractLineItems} fromNotesBusy={extractLoading} fromNotesError={extractError ? { key: extractKey, text: extractError } : null} />
 

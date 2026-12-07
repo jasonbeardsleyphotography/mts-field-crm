@@ -28,8 +28,8 @@ proposal needs. Build the button only after he shares the final skill (SKILL.md 
 - **Line items** — one row per piece of work: `item` (matched to the real SingleOps catalog, ~450 items),
   `target` (species / plant / area, e.g. "Sugar Maple"), `location` ("Front yard"), `qty`, `notes`.
   Filled by "extract from notes" (AI) or by hand.
-- **Job tags** — SingleOps' own 71 tags (crew size, aerial, equipment, access, scheduling, season…)
-- **Proposal templates** — chosen per category: GTC / PHC / LC (one or more each)
+- **Job tags** — SingleOps' own 71 tags (crew size, aerial, equipment, access, scheduling, season…). One list per visit. **Owner's rule (Dec 7): every tag goes on EVERY GTC proposal** on the card, however many and whichever templates — use `tagsForProposal(tplKey, jobTags)` in `ProposalBlocks.jsx`. (No rule yet for PHC / LC proposals.)
+- **Proposal templates** — chosen per category: GTC / PHC / LC (one or more each; the SAME template can be added more than once — extra copies are named "<template> #2", "#3" and each is its own proposal; use `baseTpl()` for the real SingleOps template name)
 
 **Pictures, video, map**
 - **Scope photos** and **Add-on photos** — each with a zone (Front / Back / Tree / Other), GPS position,

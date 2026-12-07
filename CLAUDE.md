@@ -147,6 +147,15 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   names only, no prices — the repo is public). Picking a template now ADDS those rows at once even with SHOW_LINE_ITEMS off (qty 0,
   coupons 1); removing it drops only its untouched rows. 4 new templates added to SINGLEOPS_TEMPLATES (01GTC:RMVL, 02GTC:Rejuvination,
   Restoration, Shear); 4 item names added to SINGLEOPS_ITEMS. PHC - Blank has no items. Re-read SingleOps when templates change.
+- DEC 7 (v166, BUILT NOT RELEASED — owner: "you don't need to make this live"): (1) MULTIPLES OF ONE TEMPLATE — the template drop-downs
+  are never greyed out; a template already on the card is marked "✓" / "✓ ×2". Each extra copy is its OWN entry in `templates[cat]`
+  named "02GTC:Risk #2", "#3"… (`nextCopy`, `baseTpl()` strips the " #n"), so block keys, line items, sync stamps and tombstones all
+  work unchanged and each copy has its own rows / numbering. Anything that looks a template up by name (`templateItems`, saved
+  recipes, the AI "From my notes" prompt) must use `baseTpl(name)`. Removing a copy leaves the others as they are; a later add
+  takes the first free number. Why it was blocked before: only because a block's key was `cat|name` (one block per name) — no
+  other reason. (2) JOB TAGS ON PROPOSALS — `tagsForProposal(tplKey, jobTags)` (ProposalBlocks.jsx) is the ONE rule: every job tag
+  of the card goes on EVERY GTC proposal (any number, any templates); PHC / LC = none until the owner says. The GTC builder shows
+  them read-only ("Job tags · on every GTC proposal on this card"). The Build List hand-off (not built) must call it per proposal.
 - DEC 7 (v165): ITEM GROUPS BY OPERATION (owner: "only find PHC line items inside the PHC template section"). `src/singleOpsGroups.js`
   (GENERATED, names only — no prices) = { GTC, PHC, LC } lists of ACTIVE SingleOps item groups from the Dec 7 item-groups export;
   a group's operation = its lead item's "Default Operation" in the item export (blank → majority of its items), names starting

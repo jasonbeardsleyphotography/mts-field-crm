@@ -1,3 +1,4 @@
+// v166: Field card: the same template can be added more than once (each its own proposal); every GTC proposal carries all of the card's job tags.
 // v165: Field card: each template only offers its own operation's SingleOps item groups (GTC / PHC / LC), rebuilt from the Dec 7 item-groups export.
 // v164: Field card: quantity pad decimals + quick 3/6/7.5/9/12/15/24; stump lines "Same as #n" target copy; templates + line items now sync item by item between devices.
 // v163: Dispatch: one tab bar on both pages (Shop Board | Schedule far left); weekends off never opens on Sat/Sun; zip → zone list built in; SingleOps uploads no longer depend on the workbook.
@@ -208,7 +209,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v165";
+const CACHE = "mts-field-v166";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {
