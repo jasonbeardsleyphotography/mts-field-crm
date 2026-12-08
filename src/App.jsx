@@ -1526,6 +1526,18 @@ export default function App() {
   // it has none locally, the regular pull fetches anything newer from any
   // folder, and edits made offline are flushed by the dirty-field retry.)
 
+  // An opened card that has line items / templates Drive lacks, while Drive's copy is NEWER, asks for the full merge: forget that this
+  // card was already pulled, so the next pull downloads it, merges everything (notes, photos, proposals) and pushes the result up.
+  useEffect(() => {
+    if (!token) return;
+    const on = (e) => {
+      const id = e && e.detail && e.detail.id; if (!id) return;
+      try { const seen = loadRemoteSeen(); delete seen[id]; saveRemoteSeen(seen); } catch {}
+      setTimeout(() => pullFromDrive(), 300);
+    };
+    window.addEventListener("mts-repull-card", on);
+    return () => window.removeEventListener("mts-repull-card", on);
+  }, [token, pullFromDrive]);
   useEffect(() => {
     if (!token) return;
     const t = setTimeout(() => pullFromDrive(), 3000);

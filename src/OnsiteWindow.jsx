@@ -366,14 +366,23 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         const cloud = await loadFieldFromDrive(token, s.id);
         if (dead || !cloud || !(cloud.lineItems || cloud.templates || cloud.lineItemsDel || cloud.templatesAt)) return;
         takeProposal(cloud);                                              // what's on screen
-        let changedHere = false, differsFromCloud = false;
-        await updateField(s.id, (ex) => {                                // what's saved on this device
+        let changedHere = false, differsFromCloud = false, localIsNewest = true;
+        await updateField(s.id, (ex) => {                                // what's saved on this device (line items / templates only)
           const mp = mergeProposal(ex || {}, cloud);
           changedHere = proposalSig(mp) !== proposalSig(ex || {});
           differsFromCloud = proposalSig(mp) !== proposalSig(cloud);
+          localIsNewest = ((ex && ex.savedAt) || 0) >= (cloud.savedAt || 0);
           return changedHere ? { ...mp, savedAt: Math.max((ex && ex.savedAt) || 0, cloud.savedAt || 0) || Date.now() } : (ex || {});
         });
-        if (!dead && (differsFromCloud || getDirtyFieldIds().includes(s.id))) queueFieldDriveSync(token, s.id);   // this device had more (or an earlier save never finished): send it up
+        if (dead) return;
+        if (getDirtyFieldIds().includes(s.id)) queueFieldDriveSync(token, s.id);       // an earlier save never finished: retry it (as the 60 s retry does)
+        else if (differsFromCloud) {
+          // This device has line items / templates Drive lacks. Sending this device's WHOLE record is only safe when it is the newest
+          // copy; if Drive's copy is newer (e.g. notes typed elsewhere) a whole-record push would overwrite them — so ask the app's
+          // normal full sync, which merges notes / photos / everything, to take this card.
+          if (localIsNewest) queueFieldDriveSync(token, s.id);
+          else window.dispatchEvent(new CustomEvent("mts-repull-card", { detail: { id: s.id } }));
+        }
       } catch { /* offline: the background sync will try again */ }
     })();
     return () => { dead = true; };
@@ -667,6 +676,10 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   useEffect(() => {
     const flush = () => {
       if (!pendingDataRef.current) return;
+      // Only when something is still UNSAVED (the 0.5 s save timer or the 3 s Drive push timer is waiting). pendingDataRef keeps
+      // the last text this card typed for the whole visit; re-sending it after it was already saved overwrote NEWER notes that had
+      // arrived from another device in the meantime (found Dec 8 with the two-device test).
+      if (!localSaveTimerRef.current && !window[`_mtsFieldSync_${s.id}`]) return;
       // 1. Synchronous slim mirror update — text is safe even if iOS
       //    interrupts before IDB commits.
       saveFieldSync(s.id, pendingDataRef.current);

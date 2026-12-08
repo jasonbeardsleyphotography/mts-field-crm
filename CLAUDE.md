@@ -245,6 +245,17 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   <reason>" + RETRY NOW, which stays up for this type) and the card's SAVING pop-up. Also: `flushDirtyFields` no longer blocks forever
   behind one hung flush (3-minute guard); saves over 300 KB get the 90 s upload timeout instead of 30 s; queueFieldDriveSync fires
   "mts-field-synced" when a card turns dirty so the card's light flips to SAVING at once. Test: `$SP/failpush2.cjs`.
+- DEC 8 (v166) — RELEASE AUDIT: NO NEW DATA-LOSS PATHS (owner asked before "make it live"). Found and fixed three things with the two-device
+  tests: (1) my own on-open Drive check could push this device's WHOLE record over a NEWER Drive copy (older notes overwrote newer ones):
+  it now pushes only when this device's copy is the newest (`localIsNewest`) or the card is dirty; otherwise it fires
+  "mts-repull-card" and the App forgets that card's `mts-remote-seen` entry so the normal full pull merges notes / photos / proposals
+  and pushes the result (listener lives AFTER `pullFromDrive` in App.jsx — placing it above crashed the whole app with "Cannot access
+  'Fo' before initialization": ALWAYS load-test the app after touching App.jsx). (2) PRE-EXISTING (in v165 too): the panic flush on
+  pagehide / hidden re-sent `pendingDataRef` (the last text typed this visit) even when already saved, overwriting NEWER notes that had
+  arrived from another device — it now runs only while the 0.5 s save timer or the 3 s Drive push timer is still pending. Tests:
+  `$SP/notesafe.cjs`, `notesafe2.cjs` (background pull forced to skip the card), `hide.cjs` (typed text still saved when hidden at once).
+  KNOWN, NOT CHANGED: an already-open card does not take newer NOTES from another device live (only line items / templates / photos); the
+  dirty-card retry still pushes this device's whole record (as the 60 s retry always did).
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed
