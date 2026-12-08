@@ -443,8 +443,12 @@ export default function Pipeline({ onSwitchToRoute, search = "", onCloudSync, to
   useEffect(() => {
     let dead = false;
     (async () => {
-      let hydrated = false;
+      let hydrated = false, n = 0;
       for (const card of allCards) {
+        // Stay out of the camera's way and let the screen breathe (≈1,400 full records on the first open).
+        while (window.__mtsCameraOpen && !dead) await new Promise(r => setTimeout(r, 1000));
+        if (dead) return;
+        if (++n % 20 === 0) await new Promise(r => setTimeout(r, 30));
         // Once per session per card: the mirror outlives this screen, so
         // switching Route ↔ Pipeline no longer re-reads every visit record.
         if (_summaryHydrated.has(card.id)) continue;

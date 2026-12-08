@@ -1071,12 +1071,29 @@ async function _finalize(id, fileId, token) {
 
   // Save the link to the card's field data via the shared write queue so
   // this doesn't race with concurrent photo operations on the same stop.
+  // The card write must really land before the queue record is deleted, or the video sits in Drive with no card pointing
+  // at it (updateField used to resolve even when the phone's storage refused the write). Retry a few times; if it still
+  // fails, keep the record (status error, link saved on it) so it shows in Video uploads instead of vanishing.
+  let linked = false;
+  for (let attempt = 0; attempt < 3 && !linked; attempt++) {
+    try {
+      await updateField(item.stopId, (existing) => {
+        const urls = existing.videoUrls || (existing.videoUrl ? [existing.videoUrl] : []);
+        if (urls.includes(shareUrl)) return {};
+        return { videoUrls: [...urls, shareUrl] };
+      }, { throwOnFail: true });
+      linked = true;
+    } catch (e) {
+      vlogWarn("finalize.field_write_failed", { msg: e?.message, attempt }, id);
+      if (attempt < 2) await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+  if (!linked) {
+    await _setItem(id, { status: "error", fileId, shareUrl, error: "Uploaded to Google Drive, but the link couldn't be saved on the card (phone storage) — " + shareUrl }).catch(() => {});
+    notify();
+    return;
+  }
   try {
-    await updateField(item.stopId, (existing) => {
-      const urls = existing.videoUrls || (existing.videoUrl ? [existing.videoUrl] : []);
-      if (urls.includes(shareUrl)) return {};
-      return { videoUrls: [...urls, shareUrl] };
-    });
     // Push the field JSON to Drive so the video link reaches the other device.
     // Previously this only reached Drive via App's blanket re-upload loop.
     queueFieldDriveSync(token, item.stopId);

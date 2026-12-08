@@ -40,6 +40,19 @@ function save() {
 }
 
 /** Record one step. Written to storage immediately (that's the point). */
+// Taps are logged on every touch: writing the whole log (≈200 KB) to storage inside each tap cost the shutter and every
+// scroll. Tap entries are written a moment later (one write per burst); every other step still writes at once, and any
+// write includes the taps before it.
+let _tapSave = null;
+export function flogTap(ev, detail) {
+  if (!cur) return;
+  const e = [Date.now() - cur.start, ev];
+  if (detail !== undefined) e.push(typeof detail === "string" ? detail.slice(0, 160) : detail);
+  cur.entries.push(e);
+  if (cur.entries.length > MAX_ENTRIES) cur.entries.splice(0, cur.entries.length - MAX_ENTRIES);
+  cur.lastBeat = Date.now();
+  if (!_tapSave) _tapSave = setTimeout(() => { _tapSave = null; save(); }, 400);
+}
 export function flog(ev, detail) {
   if (!cur) return;
   const e = [Date.now() - cur.start, ev];
@@ -89,7 +102,7 @@ export function startFreezeLog(version) {
     if (gap > STALL_MS) flog("STALL — app was unresponsive", `${gap}ms`);
     cur.lastBeat = now;
     // Persist the heartbeat cheaply (piggy-backs the next save if one is due).
-    if (!saveQueued) { saveQueued = true; setTimeout(() => { saveQueued = false; save(); }, 5000); }
+    if (!saveQueued) { saveQueued = true; setTimeout(() => { saveQueued = false; save(); }, 15000); }   // was 5 s: the whole log (~200 KB) is rewritten each time
   }, BEAT_MS);
 
   document.addEventListener("visibilitychange", () => flog(`app ${document.visibilityState}`));
@@ -113,9 +126,9 @@ export function startFreezeLog(version) {
   document.addEventListener("touchstart", (e) => {
     const t = e.touches[0]; if (!t) return;
     const top = document.elementFromPoint(t.clientX, t.clientY);
-    flog("touch", `${e.touches.length}f at ${Math.round(t.clientX)},${Math.round(t.clientY)} → on top: ${desc(top)} · target: ${desc(e.target)} · ${scr()}`);
+    flogTap("touch", `${e.touches.length}f at ${Math.round(t.clientX)},${Math.round(t.clientY)} → on top: ${desc(top)} · target: ${desc(e.target)} · ${scr()}`);
   }, { capture: true, passive: true });
-  document.addEventListener("click", (e) => flog("click", desc(e.target)), { capture: true, passive: true });
+  document.addEventListener("click", (e) => flogTap("click", desc(e.target)), { capture: true, passive: true });
   document.addEventListener("gesturestart", () => flog("page pinch started", scr()), { capture: true, passive: true });
   let rz = null;
   const onResize = () => { clearTimeout(rz); rz = setTimeout(() => flog("screen changed", scr()), 250); };

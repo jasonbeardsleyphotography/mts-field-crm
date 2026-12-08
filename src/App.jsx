@@ -1325,6 +1325,7 @@ export default function App() {
     } catch {}
   }, []);
   const _pullRunning = useRef(false);
+  const _lastVisPull = useRef(0);
   const pullFromDrive = useCallback(async (force = false) => {
     if (!token) return;
     // One pull at a time. Every visibility change and the 5-minute timer used
@@ -1411,6 +1412,7 @@ export default function App() {
           if (downloads % 20 === 0 && seenChanged) saveRemoteSeen(seen);
           const data = await loadFieldFromDrive(token, id);
           if (data) {
+            let wrote = true;
             await updateField(id, (existing) => {
               const ex = existing || {};
               // Union-merge photo arrays by ts/url so neither side loses items.
@@ -1496,7 +1498,8 @@ export default function App() {
                 // which dropped one device's work when two devices both touched a card (owner, Dec 7).
                 ...(() => { const mp = mergeProposal(ex, data); if (proposalSig(mp) !== proposalSig(data)) pushBack.add(id); return mp; })(),
               };
-            }).catch(() => {});
+            }, { throwOnFail: true }).catch((e) => { wrote = false; flog("bg: pull could not save a card", `${id} ${e?.message || e}`); });
+            if (!wrote) continue;   // not marked as downloaded — the next pull tries this card again
             pulledIds.push(id);
             // This copy had changes Drive's copy didn't: send the merged card back up, or the other device never gets them.
             if (pushBack.has(id)) queueFieldDriveSync(token, id);
@@ -1545,7 +1548,14 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
-    const fn = () => { if (document.visibilityState === "visible" && token) pullFromDrive(); };
+    // At most once every 30 s: flipping between the app and Maps / Phone / RealWork listed all ~1,400 Drive files each time.
+    // (__mtsPullAlways: test hook for the two-device tests.)
+    const fn = () => {
+      if (document.visibilityState !== "visible" || !token) return;
+      if (!window.__mtsPullAlways && Date.now() - (_lastVisPull.current || 0) < 30 * 1000) return;
+      _lastVisPull.current = Date.now();
+      pullFromDrive();
+    };
     document.addEventListener("visibilitychange", fn);
     return () => document.removeEventListener("visibilitychange", fn);
   }, [token, pullFromDrive]);
@@ -1920,6 +1930,14 @@ export default function App() {
   const [healthBanner, setHealthBanner] = useState(null); // null | { type, message, action?, actionLabel? }
   const _healthDismissed = useRef(new Set());
 
+  // Same banner as now → keep the old object (no App re-render). Sync and video-progress events call this very often.
+  const _bannerKey = useRef("");
+  const showBanner = useCallback((b) => {
+    const k = b ? `${b.type}|${b.message}` : "";
+    if (k === _bannerKey.current) return;
+    _bannerKey.current = k;
+    setHealthBanner(b);
+  }, []);
   const checkHealth = useCallback(async () => {
     if (!token || !navigator.onLine) return;
     try {
@@ -1930,7 +1948,7 @@ export default function App() {
       // Priority order: video errors > stuck videos > photos pending > dirty fields
       // Only show if not already dismissed this session for this type.
       if (vidPending > 0 && !_healthDismissed.current.has("videos")) {
-        setHealthBanner({
+        showBanner({
           type: "videos",
           message: `${vidPending} video upload${vidPending > 1 ? "s" : ""} pending`,
           actionLabel: "View",
@@ -1939,7 +1957,7 @@ export default function App() {
         return;
       }
       if (photoQ.length > 0 && !_healthDismissed.current.has("photos")) {
-        setHealthBanner({
+        showBanner({
           type: "photos",
           message: `${photoQ.length} stop${photoQ.length > 1 ? "s" : ""} have photos waiting to upload`,
           actionLabel: null,
@@ -1948,7 +1966,7 @@ export default function App() {
         return;
       }
       if (dirtyIds.length > 0 && !_healthDismissed.current.has("dirty")) {
-        setHealthBanner({
+        showBanner({
           type: "dirty",
           message: `${dirtyIds.length} stop${dirtyIds.length > 1 ? "s" : ""} not on Google Drive yet — ${syncProblem(dirtyIds).text}`,
           actionLabel: "Retry now",
@@ -1956,8 +1974,9 @@ export default function App() {
         });
         return;
       }
+      showBanner(null);
     } catch {}
-  }, [token, flushDirtyFields]);
+  }, [token, flushDirtyFields, showBanner]);
 
   // Run health check on foreground return and once shortly after auth.
   // Also re-check after sync events so the banner clears when issues resolve.
@@ -1970,7 +1989,7 @@ export default function App() {
         checkHealth();
       }
     };
-    const onSynced = () => { setHealthBanner(null); checkHealth(); };
+    const onSynced = () => { checkHealth(); };   // checkHealth clears the banner itself when nothing is left
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("mts-field-synced", onSynced);
     // videoQueue's own pub/sub fires on every item status change (finished,
@@ -2659,9 +2678,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
           <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#F6BF26" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span style={{flex:1,fontSize:11,color:"#d4a820",fontWeight:600}}>{healthBanner.message}</span>
           {healthBanner.action && (
-            <button onClick={() => { healthBanner.action(); if (healthBanner.type !== "dirty") { setHealthBanner(null); _healthDismissed.current.add(healthBanner.type); } }} style={{padding:"3px 10px",borderRadius:6,background:"rgba(246,191,38,.15)",border:"1px solid rgba(246,191,38,.3)",color:"#F6BF26",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>{healthBanner.actionLabel}</button>
+            <button onClick={() => { healthBanner.action(); if (healthBanner.type !== "dirty") { showBanner(null); _healthDismissed.current.add(healthBanner.type); } }} style={{padding:"3px 10px",borderRadius:6,background:"rgba(246,191,38,.15)",border:"1px solid rgba(246,191,38,.3)",color:"#F6BF26",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>{healthBanner.actionLabel}</button>
           )}
-          <button onClick={() => { _healthDismissed.current.add(healthBanner.type); setHealthBanner(null); }} style={{background:"none",border:"none",color:"#7a6020",cursor:"pointer",padding:2,display:"flex",flexShrink:0}}>
+          <button onClick={() => { _healthDismissed.current.add(healthBanner.type); showBanner(null); }} style={{background:"none",border:"none",color:"#7a6020",cursor:"pointer",padding:2,display:"flex",flexShrink:0}}>
             <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>

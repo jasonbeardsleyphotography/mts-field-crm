@@ -24,7 +24,9 @@ const DB_VER   = 1;
 const STORE    = "fields";
 const LS_PREFIX = "mts-field-";
 // localStorage keys under the prefix above that are NOT visit records.
-const NOT_FIELDS = new Set(["remote-seen"]);
+// "dirty" = the old home of the not-on-Drive list ("mts-field-dirty", moved to "mts-dirty-fields" in v168): the daily photo sweep
+// took it for a visit and wrote a slim record over it, wiping the list of cards still waiting to upload.
+const NOT_FIELDS = new Set(["remote-seen", "dirty"]);
 
 let dbPromise = null;
 
@@ -93,10 +95,31 @@ export async function deleteFieldDB() {
   } catch {}
 }
 
+// The photo sweep may have saved the old dirty list as a "visit" called "dirty" — remove that record.
+function _dropBogusDirtyRecord() {
+  tx("readwrite").then(st => { try { st.delete("dirty"); } catch {} }).catch(() => {});
+}
+
 // ── LOAD: IDB first, fall back to localStorage (with migration) ─────────────
+// If the IndexedDB READ fails (iOS "connection to Indexed Database server lost"), it is retried once on a fresh connection
+// and then THROWS (err.readFailed). It used to return the slim localStorage copy (notes only — no photos, line items or
+// templates); writers merged into that and saved/pushed it, which could empty the card on this device and on Drive.
 export async function loadField(id) {
   if (!id) return {};
-  try {
+  try { return await _loadField(id); }
+  catch (e) {
+    console.warn("fieldStore load failed, retrying on a fresh connection:", e);
+    dbPromise = null;
+    try { return await _loadField(id); }
+    catch (e2) {
+      const err = new Error("Could not read this card from the phone's storage" + (e2?.message ? ` (${e2.message})` : ""));
+      err.readFailed = true;
+      throw err;
+    }
+  }
+}
+async function _loadField(id) {
+  {
     const store = await tx("readonly");
     const data = await new Promise((ok, err) => {
       const r = store.get(id);
@@ -108,7 +131,7 @@ export async function loadField(id) {
     // No IDB entry — fall back to the localStorage entry if present.
     const lsRaw = localStorage.getItem(LS_PREFIX + id);
     if (!lsRaw) return {};
-    const lsData = JSON.parse(lsRaw) || {};
+    let lsData; try { lsData = JSON.parse(lsRaw) || {}; } catch { return {}; }
     // CRITICAL GUARD: the localStorage entry is the SLIM MIRROR that saveField
     // writes — it strips base64 photo/audio data and keeps only counts
     // (_scopePhotoCount etc.). If IDB was evicted (iOS's ~7-day privacy clear,
@@ -129,12 +152,6 @@ export async function loadField(id) {
     // and write through so the next read hits IDB.
     saveField(id, lsData).catch(() => {});
     return lsData || {};
-  } catch (e) {
-    console.warn("fieldStore load failed, falling back to localStorage:", e);
-    try {
-      const raw = localStorage.getItem(LS_PREFIX + id);
-      return raw ? (JSON.parse(raw) || {}) : {};
-    } catch { return {}; }
   }
 }
 
@@ -207,7 +224,30 @@ export async function saveField(id, data, { keepSavedAt = false } = {}) {
 // consulted by sync-only code paths (e.g. Pipeline's cardsByStage field
 // summary). Not a cache in the TTL sense — it's just a view of what async
 // loads have already pulled this session.
-const mirror = new Map();
+// Capped: full records keep their photos' picture data (MBs each for a week after upload) and the app can stay open for days.
+// Only the last few records that still carry picture data are kept; older ones are dropped (peekField then reads the slim
+// localStorage copy, and the card reloads the full record from IndexedDB as it always does).
+const _mirror = new Map();
+const MIRROR_HEAVY = 4;
+const _heavy = (d) => {
+  if (!d) return false;
+  for (const k of ["scopePhotos", "photos", "addonPhotos"]) {
+    const a = d[k]; if (Array.isArray(a)) for (const p of a) if (p && (p.dataUrl || p.originalDataUrl)) return true;
+  }
+  return false;
+};
+const mirror = {
+  has: (id) => _mirror.has(id),
+  get: (id) => _mirror.get(id),
+  delete: (id) => _mirror.delete(id),
+  set(id, d) {
+    _mirror.delete(id); _mirror.set(id, d);   // newest last
+    if (!_heavy(d)) return;
+    const heavy = [];
+    for (const [k, v] of _mirror) if (_heavy(v)) heavy.push(k);
+    for (let i = 0; i < heavy.length - MIRROR_HEAVY; i++) _mirror.delete(heavy[i]);
+  },
+};
 export function peekField(id) {
   if (!id) return {};
   if (mirror.has(id)) return mirror.get(id);
@@ -257,7 +297,7 @@ function _enqueueWrite(id, fn) {
 export function mergeField(id, partial) {
   if (!id) return Promise.resolve();
   return _enqueueWrite(id, async () => {
-    const existing = await loadField(id).catch(() => ({}));
+    const existing = await loadField(id);   // a failed read aborts the write — merging into {} would save a partial card
     const merged = { ...existing, ...partial, savedAt: Date.now() };
     mirror.set(id, merged);
     await saveField(id, merged).catch((e) => console.warn("mergeField save failed:", e));
@@ -269,7 +309,7 @@ export function mergeField(id, partial) {
 export function updateField(id, transformer, opts = {}) {
   if (!id || typeof transformer !== "function") return Promise.resolve();
   return _enqueueWrite(id, async () => {
-    const existing = await loadField(id).catch(() => ({}));
+    const existing = await loadField(id);   // a failed read aborts the write (see loadField)
     const updates = transformer(existing) || {};
     // A caller may pass its own savedAt — the Drive merge does, so pulling
     // data down doesn't make this device's copy look freshly edited (which
@@ -334,9 +374,21 @@ export function getFieldSlim(id) {
 // offline (or a push that 401'd) is retried automatically instead of being
 // lost. This replaces the old "re-upload every field record on every action"
 // brute-force sync, which saturated the connection and slowed real syncs.
-const DIRTY_KEY = "mts-field-dirty";
+const DIRTY_KEY = "mts-dirty-fields";
+const OLD_DIRTY_KEY = "mts-field-dirty";   // under the visit prefix — see NOT_FIELDS
 function _readDirty() {
-  try { return new Set(JSON.parse(localStorage.getItem(DIRTY_KEY) || "[]")); }
+  try {
+    const old = localStorage.getItem(OLD_DIRTY_KEY);
+    if (old != null) {   // one-time move; keep anything already in the new list
+      let a = []; try { a = JSON.parse(old); } catch {}
+      let b = []; try { b = JSON.parse(localStorage.getItem(DIRTY_KEY) || "[]"); } catch {}
+      const ids = [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].filter(x => typeof x === "string" && x !== "dirty");
+      localStorage.setItem(DIRTY_KEY, JSON.stringify([...new Set(ids)]));
+      localStorage.removeItem(OLD_DIRTY_KEY);
+      _dropBogusDirtyRecord();
+    }
+  } catch {}
+  try { const v = JSON.parse(localStorage.getItem(DIRTY_KEY) || "[]"); return new Set(Array.isArray(v) ? v : []); }
   catch { return new Set(); }
 }
 function _writeDirty(set) {

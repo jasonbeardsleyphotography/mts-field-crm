@@ -1,3 +1,4 @@
+// v168: Audit fixes: upload list could be wiped by the photo sweep; storage read errors no longer save partial cards; closing a card keeps newer notes; lighter saves and fewer re-renders.
 // v167: Field card save: marked-up photos no longer send their full-size original to Drive; the sync banner shows the real error message and save size.
 // v166: Field card: multiple copies of a template; GTC tags; numbering per proposal; sync never loses a template or items; the "pending sync" banner and the SAVING light now say why and can retry.
 // v165: Field card: each template only offers its own operation's SingleOps item groups (GTC / PHC / LC), rebuilt from the Dec 7 item-groups export.
@@ -210,7 +211,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v167";
+const CACHE = "mts-field-v168";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

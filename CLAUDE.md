@@ -262,6 +262,25 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   picture, local-only by photoSync's own comment) and `_slimForDrive` sent it to Drive inside the card record (+ MBs). Now `_slimForDrive`
   never sends `originalDataUrl` (still sends a not-yet-uploaded photo's `dataUrl`); `saveJson` records the save size (`e.bodyKB`) and
   `syncProblem` shows "(<message>, <size>)" in the banner and the card pop-up. Tests: `$SP/slim.mjs` (unit), `failpush3.cjs` (aborted fetch).
+- DEC 8 (v168, BUILT NOT RELEASED) — WHOLE-APP AUDIT (owner: "debug the whole app … especially performance"). Fixed:
+  (1) the not-on-Drive list lived at `mts-field-dirty` (visit prefix!) — the daily photo sweep took it for a visit and wrote a slim record over
+  it, WIPING the list of cards waiting to upload. Now `mts-dirty-fields` (moved once by `_readDirty`, bogus "dirty" IDB record deleted,
+  "dirty" in NOT_FIELDS). (2) `loadField` on an IndexedDB READ error used to return the slim localStorage copy (notes only); writers merged
+  into it and saved/pushed it (could empty photos / proposals on the phone and on Drive). Now: retry once on a fresh connection, then THROW
+  (`err.readFailed`); mergeField / updateField abort on a failed read; the card's hydrate retries 3× then opens the save gate (writes stay
+  refused while reads fail). (3) Closing a card re-saved `pendingDataRef` even when already saved (same bug as the Dec 8 pagehide one) —
+  now only when the 1.2 s save timer or the 3 s push timer is pending. (4) videoQueue `_finalize`: card write with throwOnFail + 3 tries;
+  on failure the queue record is KEPT (status error, link on it) instead of deleted. (5) Background pull marks a card downloaded
+  (`mts-remote-seen`) only when its local write succeeded. PERFORMANCE: text save 0.5 s → 1.2 s (each save rewrites the whole record,
+  photos included); fieldStore `mirror` keeps at most 4 records that still carry picture data (it held every card ever opened, for days);
+  health banner set only when its text changes (sync + video progress events re-rendered the whole App); freeze log: tap/touch entries
+  written ≤ once per 0.4 s, heartbeat save every 15 s (each write is the whole ~200 KB log); Pipeline's first full read of ~1,400 records
+  waits for the camera and pauses every 20; pull-on-return at most every 30 s (`window.__mtsPullAlways` = test hook). Morning simulation
+  before → after: card open 870 → 732–802 ms, card scroll 159 → 83–94 ms, long tasks 6.7 → 5.9 s. Test: `$SP/audit.cjs`.
+  NOT DONE (told the owner): app-state.json (pipeline / dismissed) is still saved whole from this device's copy (a stale device can undo
+  another's stage moves); localStorage-full drops small bookkeeping keys silently; a card is marked not-on-Drive only when its push is
+  queued (3 s after the edit); photos keep full picture data 7 days after upload (records of 20–50 MB); Pipeline list not virtualized;
+  one 770 KB JS bundle (no code splitting).
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed

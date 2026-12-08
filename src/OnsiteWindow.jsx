@@ -601,8 +601,8 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
         savedAtRef.current = Date.now();
         mergeField(s.id, latestTextOnly).then(() => {
           try { window.dispatchEvent(new CustomEvent("mts-field-synced")); } catch {}
-        });
-      }, 500);
+        }).catch((e) => { try { flog("card: text save failed", e?.message || String(e)); } catch {} });
+      }, 1200);   // was 0.5 s: each save re-reads and re-writes the whole card, photos included (pagehide / close still save at once)
     }
     // While the camera is open the push waits — the camera's close handler
     // sends one push for the whole session.
@@ -728,10 +728,14 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
     const stopId = s.id;
     const capturedToken = token;
     return () => {
+      // Only re-save on close when something is still UNSAVED (same rule as the pagehide flush): pendingDataRef holds the last
+      // text of this whole visit, and re-saving it after it was saved overwrote NEWER notes pulled from another device (v168).
+      const unsaved = !!localSaveTimerRef.current || !!window[`_mtsFieldSync_${stopId}`];
       if (localSaveTimerRef.current) {
         clearTimeout(localSaveTimerRef.current);
         localSaveTimerRef.current = null;
       }
+      if (pendingDataRef.current && !unsaved) pendingDataRef.current = null;
       if (pendingDataRef.current) {
         const d = pendingDataRef.current;
         // Slim mirror synchronously, IDB asynchronously (fire-and-forget).
@@ -780,7 +784,19 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   useEffect(() => {
     setHydrated(false);
     let dead = false;
-    loadField(s.id).then(async data => {
+    // A failed IndexedDB read now throws (fieldStore.loadField) instead of handing back the notes-only copy: try a few times;
+    // if it still fails, open the save gate anyway — every write re-reads the card and is refused while reads fail, so
+    // nothing partial can be saved.
+    const loadRetry = async () => {
+      for (let i = 0; ; i++) {
+        try { return await loadField(s.id); }
+        catch (e) {
+          if (i >= 3 || dead) { try { flog("card: storage read failed", e?.message || String(e)); } catch {} return {}; }
+          await new Promise(r => setTimeout(r, 1500));
+        }
+      }
+    };
+    loadRetry().then(async data => {
       if (dead) return;
       if (data && Object.keys(data).length > 0) {
         primeField(s.id, data);
