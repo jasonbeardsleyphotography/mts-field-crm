@@ -2477,6 +2477,11 @@ export default function App() {
       const check = () => reg.update().catch(() => {});
       check();
       const iv = setInterval(check, 30 * 60 * 1000);
+      // A phone app resting in the background runs no timers, so it could keep an old version for days (owner, Dec 8):
+      // also check whenever the app is brought back to the screen (at most once a minute).
+      let lastCheck = Date.now();
+      const onShow = () => { if (document.visibilityState === "visible" && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); check(); } };
+      document.addEventListener("visibilitychange", onShow);
       reg.addEventListener("updatefound", () => {
         const nw = reg.installing;
         if (!nw) return;
@@ -2488,7 +2493,7 @@ export default function App() {
           }
         });
       });
-      return () => clearInterval(iv);
+      return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onShow); };
     }).catch(() => {});
   }, []);
 

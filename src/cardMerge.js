@@ -9,8 +9,9 @@
    { "GTC|02GTC:Risk": { on: true|false, at } }. Two copies are merged item by item: the newer change of each item wins,
    a removal wins over anything older than it, and nothing is lost because the other side saved later.
 
-   Items and templates saved BEFORE this change have no stamps; for those the old rule still applies (they follow the copy
-   that was saved last), so nothing removed earlier comes back. */
+   Items and templates with NO stamp (saved by an app that had not updated yet, or before this change) are KEPT when only one
+   copy has them: a missing stamp never counts as a removal; only a tombstone / an "off" stamp removes. (Dec 8: the first
+   version treated "unstamped and missing from the newer copy" as removed, which wiped such items and pushed the loss to Drive.) */
 
 const KEEP_DEL_MS = 180 * 86400e3;   // tombstones older than this are dropped (both devices have long since seen them)
 
@@ -70,9 +71,11 @@ export function mergeProposal(x = {}, y = {}) {
   for (const [id, n] of nItems) { const o = oItems.get(id); take(o && (o.at || 0) > (n.at || 0) ? o : n); }
   for (const [id, o] of oItems) {
     if (nItems.has(id)) continue;
-    // only on the copy saved earlier: keep it if it was stamped (the newer copy may simply never have seen it);
-    // an unstamped (pre-change) item missing from the newer copy was removed there — the old rule.
-    if (o.at) take(o);
+    // only on the copy saved earlier: KEEP it — the newer copy may simply never have seen it (e.g. entered on a device that
+    // had not updated yet, so it carries no stamp). Only a recorded removal (a tombstone) takes an item out.
+    // (Dec 8: the old "unstamped + missing from the newer copy = removed" rule wiped an item entered on a phone still
+    // running the older app whenever the other device had saved later, and then pushed that loss back to Drive.)
+    take(o);
   }
 
   // templates: the newer copy's list, then every stamped pick / removal decides
@@ -81,7 +84,8 @@ export function mergeProposal(x = {}, y = {}) {
   for (const [cat, arr] of Object.entries(newer.templates || {})) templates[cat] = (arr || []).filter(Boolean);
   for (const [cat, arr] of Object.entries(older.templates || {})) for (const n of arr || []) {
     if (!n) continue; const st = tAt[tKey(cat, n)];
-    if (st?.on && !(templates[cat] || []).includes(n)) templates[cat] = [...(templates[cat] || []), n];
+    if (st && !st.on) continue;                                   // removed (stamped) — stays removed
+    if (!(templates[cat] || []).includes(n)) templates[cat] = [...(templates[cat] || []), n];   // otherwise keep it
   }
   for (const [k, st] of Object.entries(tAt)) {
     const i = k.indexOf("|"); const cat = k.slice(0, i), n = k.slice(i + 1);

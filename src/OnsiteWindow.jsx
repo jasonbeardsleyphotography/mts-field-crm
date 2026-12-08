@@ -355,6 +355,30 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
   const [jobNotesOpen, setJobNotesOpen] = useState(false);
 
 
+  // EVERY time a card opens, look at THIS visit's copy on Drive and merge its line items / templates in (owner, Dec 8: a template
+  // entered on the phone did not show on the desktop card). Before, only the background sync did that, on its own timer, and a
+  // card that already had local data never asked Drive. A merged result that differs from Drive's copy is sent back up.
+  useEffect(() => {
+    if (!token || !s.id) return;
+    let dead = false;
+    (async () => {
+      try {
+        const cloud = await loadFieldFromDrive(token, s.id);
+        if (dead || !cloud || !(cloud.lineItems || cloud.templates || cloud.lineItemsDel || cloud.templatesAt)) return;
+        takeProposal(cloud);                                              // what's on screen
+        let changedHere = false, differsFromCloud = false;
+        await updateField(s.id, (ex) => {                                // what's saved on this device
+          const mp = mergeProposal(ex || {}, cloud);
+          changedHere = proposalSig(mp) !== proposalSig(ex || {});
+          differsFromCloud = proposalSig(mp) !== proposalSig(cloud);
+          return changedHere ? { ...mp, savedAt: Math.max((ex && ex.savedAt) || 0, cloud.savedAt || 0) || Date.now() } : (ex || {});
+        });
+        if (!dead && differsFromCloud) queueFieldDriveSync(token, s.id);   // this device had more: send the merged card up
+      } catch { /* offline: the background sync will try again */ }
+    })();
+    return () => { dead = true; };
+  }, [s.id, token, takeProposal]);
+
   // The background Drive sync names the visits it just brought down; if this card is one of them, merge the other
   // device's line items / templates into what's on screen (before: an open card never saw them, and its next save
   // wrote the old list back over them).

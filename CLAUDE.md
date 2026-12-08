@@ -210,13 +210,25 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   `setTemplates` are STAMPING wrappers (raw setters `setLineItemsRaw` / `setTemplatesRaw`): changed items get `at`, removed items a
   tombstone in `lineItemsDel` {id: ms}, template picks/removals `templatesAt` {"GTC|name": {on, at}} (kept in refs, saved with the
   record). `mergeProposal(x, y)` merges item by item (newest `at` wins, a tombstone beats anything older, tombstones kept 180 days;
-  UNSTAMPED old data keeps the old rule = follows the copy saved last, so earlier removals don't come back). Used by: IDB hydration
+  UNSTAMPED data is KEPT when only one copy has it — see DEC 8). Used by: IDB hydration
   + Drive-on-open (`takeProposal`), the App background pull (which also queues a push back when its merge differs from Drive's
   copy, so the other device gets the merged card), and an open card (App's "mts-field-synced" event now carries
   `detail.ids` of the visits it pulled; the card re-reads and merges itself). ALWAYS change line items / templates through
   setLineItems / setTemplates in the card, never the raw setters, or the change isn't stamped and can lose a merge.
   Morning simulation before / after (same machine, 3 runs each): card open 760–961 ms vs 820–953 ms, long tasks 41–43 vs 44 —
   no difference beyond run-to-run noise.
+- DEC 8 (v166, BUILT NOT RELEASED) — SYNC STILL LOSING A TEMPLATE (owner: Fernando's template + line items were on the phone but not on
+  the desktop, both "in sync"). Reproduced with the two-device test (`$SP/oldphone.cjs`: the phone's copy has NO stamps and an older
+  savedAt — i.e. entered by an app that had not updated — and the desktop saved later). CAUSE: `mergeProposal` treated "unstamped and
+  missing from the newer copy" as REMOVED, so the desktop dropped the phone's template + items, and the App pull then PUSHED that
+  emptied card back to Drive (Drive lost them; the phone still had its own copy). FIXES: (1) `mergeProposal` KEEPS anything only one
+  copy has — only a tombstone (`lineItemsDel`) or a stamped "off" in `templatesAt` removes (a missing stamp is never a removal;
+  the price: an item removed on a not-yet-updated device can come back once). (2) OnsiteWindow: EVERY time a card opens it loads
+  THAT visit's Drive copy, merges it into the screen (`takeProposal`) and the device's record, and pushes the merged card up if it
+  differs from Drive's (before, an open of a card with local data never asked Drive — only the background pull did). (3) App: the
+  service-worker update check also runs whenever the app is shown again (≤ once a minute) — a phone app resting in the background runs
+  no timers and could keep an old version for days. The card's "in sync" light only means THIS device's push finished, not that
+  another device received it.
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed
