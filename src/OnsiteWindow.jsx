@@ -4,7 +4,7 @@ import PhotoMarkup from "./PhotoMarkup";
 import CameraView from "./CameraView";
 import SitePlanPanel from "./SitePlanPanel";
 import VideoRecorder from "./VideoRecorder";
-import { loadFieldFromDrive, queueFieldDriveSync } from "./driveSync";
+import { loadFieldFromDrive, queueFieldDriveSync, getFieldPushError } from "./driveSync";
 import { loadField, peekField, primeField, mergeField, updateField, saveFieldSync, getFieldSlim, getDirtyFieldIds } from "./fieldStore";
 import { loadPipeline } from "./Pipeline";
 import { incUpload, decUpload } from "./uploadStatus";
@@ -373,7 +373,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
           differsFromCloud = proposalSig(mp) !== proposalSig(cloud);
           return changedHere ? { ...mp, savedAt: Math.max((ex && ex.savedAt) || 0, cloud.savedAt || 0) || Date.now() } : (ex || {});
         });
-        if (!dead && differsFromCloud) queueFieldDriveSync(token, s.id);   // this device had more: send the merged card up
+        if (!dead && (differsFromCloud || getDirtyFieldIds().includes(s.id))) queueFieldDriveSync(token, s.id);   // this device had more (or an earlier save never finished): send it up
       } catch { /* offline: the background sync will try again */ }
     })();
     return () => { dead = true; };
@@ -394,6 +394,7 @@ export default function OnsiteWindow({ stop, onBack, onDone, sendToRealWorkOnDon
 
   // ── CONFIDENCE INDICATOR ────────────────────────────────────────────────
   const [cloudSynced, setCloudSynced] = useState(() => !getDirtyFieldIds().includes(s.id));
+  const [syncInfoOpen, setSyncInfoOpen] = useState(false);          // the "why isn't this saved to the cloud" pop-up
   useEffect(() => {
     const check = () => setCloudSynced(!getDirtyFieldIds().includes(s.id));
     window.addEventListener("mts-field-synced", check);
@@ -1915,8 +1916,9 @@ ${combined}`);
         <button onClick={onBack} style={{display:"flex",alignItems:"center",gap:4,padding:"6px 12px",borderRadius:8,background:"transparent",border:"1px solid #252d47",color:"#9eb3c8",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:F,letterSpacing:0.5,flexShrink:0}}><IconArrowLeft size={13} color="#9eb3c8"/>{backLabel}</button>
         {/* Cloud-save status. Green cloud = this stop is safely synced to the
             cloud; amber cloud + "SAVING" = saved on this device, still pushing up. */}
-        <div title={cloudSynced ? "Saved to cloud" : "Saved on this device — still syncing to cloud"}
-          style={{display:"flex",alignItems:"center",gap:4,flexShrink:0}}>
+        <div title={cloudSynced ? "Saved to cloud" : "Saved on this device — still syncing to cloud. Tap for details."}
+          onClick={cloudSynced ? undefined : () => setSyncInfoOpen(true)} data-cloud-indicator role={cloudSynced ? undefined : "button"}
+          style={{display:"flex",alignItems:"center",gap:4,flexShrink:0,cursor:cloudSynced?"default":"pointer",padding:cloudSynced?0:"6px 4px"}}>
           <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={cloudSynced?"#10B981":"#F6BF26"} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.5-1.5A4 4 0 0 0 6 19h11.5z"/>
           </svg>
@@ -2326,6 +2328,30 @@ ${combined}`);
       {/* Extension slot rendered just above the sticky bar — Pipeline uses
           this for its "Move back to Route" action, which has no Route
           equivalent (a Route stop is already in Route). Null there. */}
+      {syncInfoOpen && !cloudSynced && createPortal(
+        <div onClick={() => setSyncInfoOpen(false)} style={{position:"fixed",inset:0,zIndex:420,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+          <div onClick={e => e.stopPropagation()} data-sync-info style={{width:"100%",maxWidth:520,background:"#0f1320",borderTop:"1px solid #2a3550",borderRadius:"18px 18px 0 0",padding:"16px 18px",paddingBottom:"max(20px, env(safe-area-inset-bottom))"}}>
+            {(() => {
+              const e = getFieldPushError(s.id);
+              const why = !e ? "It's still on its way — or waiting for a connection. Nothing is lost: it's saved on this phone."
+                : e.kind === "auth" ? "Google has signed this phone out of Drive. Open ☰ Settings and tap Reconnect (or sign in again), then try again."
+                : e.kind === "full" ? "Your Google Drive is full, so nothing new can be saved to it. Free up space in Drive."
+                : e.kind === "daily" || e.kind === "rate" ? "Google is limiting how fast this phone can save right now. It will keep trying; try again in a few minutes."
+                : e.kind === "timeout" ? "The connection was too slow and the save timed out. Move to better signal and try again."
+                : "The save didn't go through" + (e.status ? ` (Drive error ${e.status})` : "") + ".";
+              return (<>
+                <div style={{fontSize:16,fontWeight:700,color:"#fff",fontFamily:F,letterSpacing:1,textTransform:"uppercase",marginBottom:6}}>Not on Google Drive yet</div>
+                <div style={{fontSize:13.5,color:"#c8d4e4",lineHeight:1.5,fontFamily:"'DM Sans',system-ui,sans-serif"}}>This card is saved on <b>this phone</b>, but its latest changes haven't reached Google Drive, so your other devices can't see them yet.</div>
+                <div style={{fontSize:13.5,color:"#F6BF26",lineHeight:1.5,marginTop:10,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{why}</div>
+                {e && e.message && <div style={{fontSize:11.5,color:"#7d8ca3",marginTop:8,wordBreak:"break-word"}}>Details: {String(e.message).slice(0,200)}</div>}
+              </>);
+            })()}
+            <div style={{display:"flex",gap:8,marginTop:16}}>
+              <button onClick={() => setSyncInfoOpen(false)} style={{flex:1,height:50,borderRadius:12,background:"transparent",border:"1px solid #2a3550",color:"#c8d4e4",fontSize:14,fontWeight:700,cursor:"pointer"}}>Close</button>
+              <button data-sync-retry onClick={() => { if (token) queueFieldDriveSync(token, s.id); setSyncInfoOpen(false); }} style={{flex:2,height:50,borderRadius:12,background:"#10B981",border:"none",color:"#04140d",fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:F,letterSpacing:1}}>TRY AGAIN NOW</button>
+            </div>
+          </div>
+        </div>, document.body)}
       {lineNoFor && scopePhotos.some(ph => photoKey(ph) === lineNoFor) && (
         <LineNoPicker photo={scopePhotos.find(ph => photoKey(ph) === lineNoFor)} counts={lineNoCounts} proposals={proposalList}
           onPick={(n, tpl) => setPhotoLineNo(lineNoFor, n, tpl)} onClose={() => setLineNoFor(null)} />

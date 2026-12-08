@@ -229,6 +229,15 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   service-worker update check also runs whenever the app is shown again (≤ once a minute) — a phone app resting in the background runs
   no timers and could keep an old version for days. The card's "in sync" light only means THIS device's push finished, not that
   another device received it.
+- DEC 8 (v166, BUILT NOT RELEASED) — "NOT ON GOOGLE DRIVE YET" POP-UP. The card's cloud light (green / yellow "SAVING") only says whether THIS
+  device's last push to Drive finished (`getDirtyFieldIds`). It used to stay yellow with no way to see why, and nothing told the light
+  when a push finally succeeded. Now: `driveSync.queueFieldDriveSync` records each card's last failure (`getFieldPushError(id)`:
+  kind auth / full / rate / daily / timeout / other + status + message; memory only), clears it on success, and fires
+  "mts-field-synced" on success AND failure so the light updates; a yellow "SAVING" is tappable → OnsiteWindow pop-up that says
+  what it means ("saved on this phone, other devices can't see it"), the reason in plain words, and TRY AGAIN NOW (re-queues the push).
+  A card that is dirty (an earlier push never finished) also retries when it is opened. Test: `$SP/failpush.cjs` (fake Drive that
+  rejects uploads, then recovers). Photos travel the same way as everything else on the card, so a card stuck on SAVING holds back its
+  photos, template and line items together.
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed

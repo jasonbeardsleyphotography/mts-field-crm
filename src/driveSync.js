@@ -525,6 +525,9 @@ export async function saveFieldToDrive(token, eventId, fieldData) {
 // partial data. This queue guarantees: (1) at most one push per stop in flight,
 // (2) it reads the FRESHEST data from IDB at execution time, and (3) bursts of
 // requests collapse into a single trailing run that captures all changes.
+// Why a card's last push to Drive failed (owner, Dec 8: a card sat on "SAVING" for good and nobody could see why). Memory only.
+const _pushErr = new Map();    // id -> { at, kind, status, message }
+export const getFieldPushError = (id) => _pushErr.get(id) || null;
 const _fieldChain    = new Map();   // id -> tail promise
 const _fieldTrailing = new Set();   // ids with a not-yet-started run already queued
 
@@ -549,11 +552,15 @@ export function queueFieldDriveSync(token, id) {
       // flight. If a trailing run exists, it pushes the newer data and clears
       // dirty when it succeeds — clearing here would drop the retry guarantee.
       if (!_fieldTrailing.has(id)) clearFieldDirty(id);
+      _pushErr.delete(id);
+      try { window.dispatchEvent(new CustomEvent("mts-field-synced")); } catch {}      // cards re-read their "saved" light
       logInfo("driveSync", `Field push ok: ${id}`);
       setSyncStatus("success");
       setTimeout(() => setSyncStatus("idle"), 3000);
     } catch (e) {
       flog("bg: visit upload failed", `${id} ${e?.message || ""}`);
+      _pushErr.set(id, { at: Date.now(), kind: e?.driveKind || (e?.name === "AbortError" ? "timeout" : "other"), status: e?.status || 0, message: e?.driveMessage || e?.message || "" });
+      try { window.dispatchEvent(new CustomEvent("mts-field-synced")); } catch {}
       // Leave the id dirty so the periodic flush retries it.
       logError("driveSync", `queueFieldDriveSync failed for ${id}: ${e.message}`, { status: e?.status });
       setSyncStatus(e?.isAuthError ? "auth-error" : "error");
