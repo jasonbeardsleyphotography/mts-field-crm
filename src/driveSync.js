@@ -5,7 +5,7 @@
 
 import { loadField, markFieldDirty, clearFieldDirty } from "./fieldStore";
 import { logError, logWarn, logInfo } from "./debugLog";
-import { waitForAccount } from "./accountGate";
+import { waitForAccount, isAccountGateOpen } from "./accountGate";
 import { flog } from "./freezeLog";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
@@ -207,13 +207,13 @@ async function saveJson(token, fileName, folderId, data) {
     return;
   }
   if (existingId) {
-    await driveReq(token, `${UPLOAD_API}/files/${existingId}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
+    await driveReq(token, `${UPLOAD_API}/files/${existingId}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body, timeoutMs: body.length > 300 * 1024 ? UPLOAD_TIMEOUT_MS : FETCH_TIMEOUT_MS });
   } else {
     const metadata = { name: fileName, parents: [folderId] };
     const form = new FormData();
     form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
     form.append("file", new Blob([body], { type: "application/json" }));
-    await driveReq(token, `${UPLOAD_API}/files?uploadType=multipart`, { method: "POST", body: form });
+    await driveReq(token, `${UPLOAD_API}/files?uploadType=multipart`, { method: "POST", body: form, timeoutMs: body.length > 300 * 1024 ? UPLOAD_TIMEOUT_MS : FETCH_TIMEOUT_MS });
   }
 }
 
@@ -528,6 +528,19 @@ export async function saveFieldToDrive(token, eventId, fieldData) {
 // Why a card's last push to Drive failed (owner, Dec 8: a card sat on "SAVING" for good and nobody could see why). Memory only.
 const _pushErr = new Map();    // id -> { at, kind, status, message }
 export const getFieldPushError = (id) => _pushErr.get(id) || null;
+/** Plain-words reason that some cards are not on Drive yet (for the banner and the card's pop-up). ids = the unsaved cards. */
+export function syncProblem(ids = []) {
+  if (!isAccountGateOpen()) return { kind: "gate", text: "The app is still confirming which Google account is signed in, and holds every save until it knows. Check your signal; if it stays like this, sign in again from ☰ Settings." };
+  const errs = ids.map(getFieldPushError).filter(Boolean).sort((a, b) => b.at - a.at);
+  const e = errs[0];
+  if (!e) return { kind: "none", text: "No error yet — it may still be on its way, or waiting for a connection. Nothing is lost: it's saved on this phone." };
+  const text = e.kind === "auth" ? "Google has signed this phone out of Drive. Open ☰ Settings and tap Reconnect (or sign in again), then try again."
+    : e.kind === "full" ? "Your Google Drive is full, so nothing new can be saved to it. Free up space in Drive."
+    : e.kind === "daily" || e.kind === "rate" ? "Google is limiting how fast this phone can save right now. It will keep trying; try again in a few minutes."
+    : e.kind === "timeout" ? "The connection was too slow and the save timed out. Move to better signal and try again."
+    : "The save didn't go through" + (e.status ? ` (Drive error ${e.status})` : "") + ".";
+  return { kind: e.kind, text, detail: e.message || "" };
+}
 const _fieldChain    = new Map();   // id -> tail promise
 const _fieldTrailing = new Set();   // ids with a not-yet-started run already queued
 
@@ -536,6 +549,7 @@ export function queueFieldDriveSync(token, id) {
   // Record that this stop has an unconfirmed Drive push. Cleared on success;
   // left set on failure so App.jsx's periodic dirty-flush retries it.
   markFieldDirty(id);
+  try { window.dispatchEvent(new CustomEvent("mts-field-synced")); } catch {}      // the card's cloud light turns to SAVING right away
   // A queued run hasn't started yet — it will read fresh IDB when it does, so
   // collapse this request into it rather than stacking another.
   if (_fieldTrailing.has(id)) return _fieldChain.get(id) || Promise.resolve();

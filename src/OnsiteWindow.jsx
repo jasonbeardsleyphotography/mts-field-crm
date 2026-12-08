@@ -4,7 +4,7 @@ import PhotoMarkup from "./PhotoMarkup";
 import CameraView from "./CameraView";
 import SitePlanPanel from "./SitePlanPanel";
 import VideoRecorder from "./VideoRecorder";
-import { loadFieldFromDrive, queueFieldDriveSync, getFieldPushError } from "./driveSync";
+import { loadFieldFromDrive, queueFieldDriveSync, syncProblem } from "./driveSync";
 import { loadField, peekField, primeField, mergeField, updateField, saveFieldSync, getFieldSlim, getDirtyFieldIds } from "./fieldStore";
 import { loadPipeline } from "./Pipeline";
 import { incUpload, decUpload } from "./uploadStatus";
@@ -2332,18 +2332,13 @@ ${combined}`);
         <div onClick={() => setSyncInfoOpen(false)} style={{position:"fixed",inset:0,zIndex:420,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
           <div onClick={e => e.stopPropagation()} data-sync-info style={{width:"100%",maxWidth:520,background:"#0f1320",borderTop:"1px solid #2a3550",borderRadius:"18px 18px 0 0",padding:"16px 18px",paddingBottom:"max(20px, env(safe-area-inset-bottom))"}}>
             {(() => {
-              const e = getFieldPushError(s.id);
-              const why = !e ? "It's still on its way — or waiting for a connection. Nothing is lost: it's saved on this phone."
-                : e.kind === "auth" ? "Google has signed this phone out of Drive. Open ☰ Settings and tap Reconnect (or sign in again), then try again."
-                : e.kind === "full" ? "Your Google Drive is full, so nothing new can be saved to it. Free up space in Drive."
-                : e.kind === "daily" || e.kind === "rate" ? "Google is limiting how fast this phone can save right now. It will keep trying; try again in a few minutes."
-                : e.kind === "timeout" ? "The connection was too slow and the save timed out. Move to better signal and try again."
-                : "The save didn't go through" + (e.status ? ` (Drive error ${e.status})` : "") + ".";
+              const pr = syncProblem([s.id]), e = pr;
+              const why = pr.text;
               return (<>
                 <div style={{fontSize:16,fontWeight:700,color:"#fff",fontFamily:F,letterSpacing:1,textTransform:"uppercase",marginBottom:6}}>Not on Google Drive yet</div>
                 <div style={{fontSize:13.5,color:"#c8d4e4",lineHeight:1.5,fontFamily:"'DM Sans',system-ui,sans-serif"}}>This card is saved on <b>this phone</b>, but its latest changes haven't reached Google Drive, so your other devices can't see them yet.</div>
                 <div style={{fontSize:13.5,color:"#F6BF26",lineHeight:1.5,marginTop:10,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{why}</div>
-                {e && e.message && <div style={{fontSize:11.5,color:"#7d8ca3",marginTop:8,wordBreak:"break-word"}}>Details: {String(e.message).slice(0,200)}</div>}
+                {pr.detail && <div style={{fontSize:11.5,color:"#7d8ca3",marginTop:8,wordBreak:"break-word"}}>Details: {String(pr.detail).slice(0,200)}</div>}
               </>);
             })()}
             <div style={{display:"flex",gap:8,marginTop:16}}>

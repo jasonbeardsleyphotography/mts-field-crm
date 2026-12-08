@@ -238,6 +238,13 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   A card that is dirty (an earlier push never finished) also retries when it is opened. Test: `$SP/failpush.cjs` (fake Drive that
   rejects uploads, then recovers). Photos travel the same way as everything else on the card, so a card stuck on SAVING holds back its
   photos, template and line items together.
+- DEC 8 (v166, BUILT NOT RELEASED) — THE "unsaved changes pending sync" BANNER NOW SAYS WHY. Owner (phone): 2 stops stuck for 5+ hours, retries
+  (every 60 s, `flushDirtyFields`) silently failing. `driveSync.syncProblem(ids)` turns the situation into plain words: ACCOUNT GATE
+  still shut (the account check can't finish → EVERY Drive write waits with no error at all — the likeliest silent cause), or the last
+  recorded push error (auth / Drive full / rate / timeout / HTTP status). Used by the App banner ("N stops not on Google Drive yet —
+  <reason>" + RETRY NOW, which stays up for this type) and the card's SAVING pop-up. Also: `flushDirtyFields` no longer blocks forever
+  behind one hung flush (3-minute guard); saves over 300 KB get the 90 s upload timeout instead of 30 s; queueFieldDriveSync fires
+  "mts-field-synced" when a card turns dirty so the card's light flips to SAVING at once. Test: `$SP/failpush2.cjs`.
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed

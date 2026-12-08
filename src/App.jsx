@@ -5,7 +5,7 @@ import SwipeCard from "./SwipeCard";
 import OnsiteWindow from "./OnsiteWindow";
 import UniversalSearch from "./UniversalSearch";
 import Pipeline, { savePipeline, loadPipeline, pushCalendarColor } from "./Pipeline";
-import { saveAppState, loadAppState, loadFieldFromDrive, listFieldFiles, onSyncStatus, onAuthError, queueFieldDriveSync } from "./driveSync";
+import { saveAppState, loadAppState, loadFieldFromDrive, listFieldFiles, onSyncStatus, onAuthError, queueFieldDriveSync, syncProblem } from "./driveSync";
 import { loadField, listFieldIds, updateField, getDirtyFieldIds, deleteFieldDB, deleteField } from "./fieldStore";
 import { startPhotoSyncWatcher } from "./photoSync";
 import { photoKey } from "./imageUtils";
@@ -1272,15 +1272,17 @@ export default function App() {
   // fresh data from IDB, is serialized + coalesced per stop, and clears the
   // dirty flag on success. Running it sequentially avoids hammering Drive.
   const _flushingDirty = useRef(false);
+  const _flushStart = useRef(0);
   const flushDirtyFields = useCallback(async () => {
-    if (!token || _flushingDirty.current) return;
+    // a flush that has been stuck for 3 minutes (a hung connection) must not block every later retry
+    if (!token || (_flushingDirty.current && Date.now() - _flushStart.current < 180000)) return;
     // Not while the camera is open: the visit being photographed carries its
     // not-yet-uploaded photos in full, so its upload is ~20 MB — it timed out
     // and was rebuilt and retried every couple of minutes mid-shoot.
     if (window.__mtsCameraOpen) return;
     const ids = getDirtyFieldIds();
     if (!ids.length) return;
-    _flushingDirty.current = true;
+    _flushingDirty.current = true; _flushStart.current = Date.now();
     try {
       for (const id of ids) {
         await queueFieldDriveSync(token, id);
@@ -1936,14 +1938,14 @@ export default function App() {
       if (dirtyIds.length > 0 && !_healthDismissed.current.has("dirty")) {
         setHealthBanner({
           type: "dirty",
-          message: `${dirtyIds.length} stop${dirtyIds.length > 1 ? "s" : ""} have unsaved changes pending sync`,
-          actionLabel: null,
-          action: null,
+          message: `${dirtyIds.length} stop${dirtyIds.length > 1 ? "s" : ""} not on Google Drive yet — ${syncProblem(dirtyIds).text}`,
+          actionLabel: "Retry now",
+          action: () => { flushDirtyFields(); },
         });
         return;
       }
     } catch {}
-  }, [token]);
+  }, [token, flushDirtyFields]);
 
   // Run health check on foreground return and once shortly after auth.
   // Also re-check after sync events so the banner clears when issues resolve.
@@ -2645,7 +2647,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
           <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#F6BF26" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span style={{flex:1,fontSize:11,color:"#d4a820",fontWeight:600}}>{healthBanner.message}</span>
           {healthBanner.action && (
-            <button onClick={() => { healthBanner.action(); setHealthBanner(null); _healthDismissed.current.add(healthBanner.type); }} style={{padding:"3px 10px",borderRadius:6,background:"rgba(246,191,38,.15)",border:"1px solid rgba(246,191,38,.3)",color:"#F6BF26",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>{healthBanner.actionLabel}</button>
+            <button onClick={() => { healthBanner.action(); if (healthBanner.type !== "dirty") { setHealthBanner(null); _healthDismissed.current.add(healthBanner.type); } }} style={{padding:"3px 10px",borderRadius:6,background:"rgba(246,191,38,.15)",border:"1px solid rgba(246,191,38,.3)",color:"#F6BF26",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>{healthBanner.actionLabel}</button>
           )}
           <button onClick={() => { _healthDismissed.current.add(healthBanner.type); setHealthBanner(null); }} style={{background:"none",border:"none",color:"#7a6020",cursor:"pointer",padding:2,display:"flex",flexShrink:0}}>
             <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>

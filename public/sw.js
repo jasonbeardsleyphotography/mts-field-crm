@@ -1,4 +1,4 @@
-// v166: Field card: multiple copies of a template; GTC tags; numbering per proposal; sync never loses a template or items; opening a card checks Drive; tap "SAVING" to see why a card is not on Drive.
+// v166: Field card: multiple copies of a template; GTC tags; numbering per proposal; sync never loses a template or items; the "pending sync" banner and the SAVING light now say why and can retry.
 // v165: Field card: each template only offers its own operation's SingleOps item groups (GTC / PHC / LC), rebuilt from the Dec 7 item-groups export.
 // v164: Field card: quantity pad decimals + quick 3/6/7.5/9/12/15/24; stump lines "Same as #n" target copy; templates + line items now sync item by item between devices.
 // v163: Dispatch: one tab bar on both pages (Shop Board | Schedule far left); weekends off never opens on Sat/Sun; zip → zone list built in; SingleOps uploads no longer depend on the workbook.
