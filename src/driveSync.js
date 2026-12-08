@@ -201,6 +201,10 @@ const RESUMABLE_THRESHOLD = 4 * 1024 * 1024; // 4 MB
 
 async function saveJson(token, fileName, folderId, data) {
   const body = JSON.stringify(data);
+  try { return await _saveJsonBody(token, fileName, folderId, body); }
+  catch (e) { try { e.bodyKB = Math.round(body.length / 1024); } catch {} throw e; }
+}
+async function _saveJsonBody(token, fileName, folderId, body) {
   const existingId = await findFile(token, fileName, folderId);
   if (body.length > RESUMABLE_THRESHOLD) {
     await _saveJsonResumable(token, body, fileName, folderId, existingId);
@@ -494,9 +498,14 @@ export async function uploadPhotoToDrive(token, dataUrl, filename) {
 // captured) that the resumable-upload fallback in saveJson covers any edge case.
 function _slimForDrive(data) {
   if (!data) return data;
+  // `originalDataUrl` (the full-size picture from before markup) is a LOCAL-ONLY space saver — photoSync drops it together with
+  // `dataUrl` after upload — so it never goes to Drive: it made a card with a marked-up photo several MB bigger and its save could
+  // fail on a phone connection (owner, Dec 8: one card stuck on "save didn't go through").
   const stripUploaded = (arr) => (arr || []).map(p => {
-    if (p && p.url && p.dataUrl) { const { dataUrl, ...rest } = p; return rest; }
-    return p;
+    if (!p) return p;
+    const { originalDataUrl, ...q } = p;                                  // eslint-disable-line no-unused-vars
+    if (q.url && q.dataUrl) { const { dataUrl, ...rest } = q; return rest; }
+    return q;
   });
   return {
     ...data,
@@ -538,8 +547,8 @@ export function syncProblem(ids = []) {
     : e.kind === "full" ? "Your Google Drive is full, so nothing new can be saved to it. Free up space in Drive."
     : e.kind === "daily" || e.kind === "rate" ? "Google is limiting how fast this phone can save right now. It will keep trying; try again in a few minutes."
     : e.kind === "timeout" ? "The connection was too slow and the save timed out. Move to better signal and try again."
-    : "The save didn't go through" + (e.status ? ` (Drive error ${e.status})` : "") + ".";
-  return { kind: e.kind, text, detail: e.message || "" };
+    : "The save didn't go through" + (e.status ? ` (Drive error ${e.status})` : e.message ? ` (${String(e.message).slice(0, 60)}${e.kb ? `, ${e.kb >= 1024 ? (e.kb / 1024).toFixed(1) + " MB" : e.kb + " KB"}` : ""})` : "") + ".";
+  return { kind: e.kind, text, detail: (e.message || "") + (e.kb ? ` · save size ${e.kb} KB` : "") };
 }
 const _fieldChain    = new Map();   // id -> tail promise
 const _fieldTrailing = new Set();   // ids with a not-yet-started run already queued
@@ -573,7 +582,7 @@ export function queueFieldDriveSync(token, id) {
       setTimeout(() => setSyncStatus("idle"), 3000);
     } catch (e) {
       flog("bg: visit upload failed", `${id} ${e?.message || ""}`);
-      _pushErr.set(id, { at: Date.now(), kind: e?.driveKind || (e?.name === "AbortError" ? "timeout" : "other"), status: e?.status || 0, message: e?.driveMessage || e?.message || "" });
+      _pushErr.set(id, { at: Date.now(), kind: e?.driveKind || (e?.name === "AbortError" ? "timeout" : "other"), status: e?.status || 0, message: e?.driveMessage || e?.message || "", kb: e?.bodyKB || 0 });
       try { window.dispatchEvent(new CustomEvent("mts-field-synced")); } catch {}
       // Leave the id dirty so the periodic flush retries it.
       logError("driveSync", `queueFieldDriveSync failed for ${id}: ${e.message}`, { status: e?.status });

@@ -256,6 +256,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   `$SP/notesafe.cjs`, `notesafe2.cjs` (background pull forced to skip the card), `hide.cjs` (typed text still saved when hidden at once).
   KNOWN, NOT CHANGED: an already-open card does not take newer NOTES from another device live (only line items / templates / photos); the
   dirty-card retry still pushes this device's whole record (as the 60 s retry always did).
+- DEC 8 (v167, BUILT NOT RELEASED) — "SAVE DIDN'T GO THROUGH" WITH NO ERROR NUMBER (owner, live v166: Fernando's card still stuck, banner "1 stop not on
+  Google Drive yet — The save didn't go through", signed in). No HTTP status = it never got a Drive answer (iOS "Load failed" /
+  "Failed to fetch": dropped connection or a save too big to send). Suspect: a MARKED-UP photo keeps `originalDataUrl` (full-size pre-markup
+  picture, local-only by photoSync's own comment) and `_slimForDrive` sent it to Drive inside the card record (+ MBs). Now `_slimForDrive`
+  never sends `originalDataUrl` (still sends a not-yet-uploaded photo's `dataUrl`); `saveJson` records the save size (`e.bodyKB`) and
+  `syncProblem` shows "(<message>, <size>)" in the banner and the card pop-up. Tests: `$SP/slim.mjs` (unit), `failpush3.cjs` (aborted fetch).
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed
