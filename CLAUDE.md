@@ -183,6 +183,13 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   Removal / Soil and Seed Installation) gets a "⧉ Same as #n: “…”" button under its Target box that copies the target of the
   FIRST tree take-down row on that proposal that has one (`TREE_REMOVAL` = /take ?down|tree removal/, `srcIdx`); once equal it
   reads "✓ Same target as #n"; editing the removal later shows the button again (nothing is changed without a tap).
+- DEC 10 (v168): BUILDER ROWS (owner): the 🎤 beside each Target box is GONE (TargetField has no speech code now; the keyboard's own mic
+  still works) — in its place `OptButton`: I (Included, default) → R (Recommended) → O (Optional) → I, saved as `opt` on the line item
+  ("I" is also what a missing value means; `optOf(it)`, `OPT_CYCLE` exported) — for mapping each line into SingleOps (the Build List
+  hand-off must carry it). "Tap for where + a note" placeholder removed (the sub-line shows only when there is a where / note / 📷).
+  Compact rows: number + ▲▼ side by side, smaller buttons and fonts (row 117 → 87 px; the Target input stays 16 px so iOS doesn't zoom).
+  SEARCH: one tap on a hit adds it (onMouseDown preventDefault keeps focus from jumping; touch-action manipulation), then clears the
+  search, drops the keyboard, scrolls to the new row and flashes it green (`onAdd` returns the new id). Test: `$SP/iro.cjs`.
 - PROPOSALS (`src/ProposalBlocks.jsx`, v150): every template picked is a BLOCK of the line items for that proposal. Line item
   = { id, tpl: "<CAT>|<template>", item (SingleOps catalog), target, location, qty, notes } in the SAME `lineItems` array
   (synced/merged by id as before). Items without `tpl` (saved by the old hidden whole-card panel, now removed) show under "Not on
@@ -262,7 +269,7 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   picture, local-only by photoSync's own comment) and `_slimForDrive` sent it to Drive inside the card record (+ MBs). Now `_slimForDrive`
   never sends `originalDataUrl` (still sends a not-yet-uploaded photo's `dataUrl`); `saveJson` records the save size (`e.bodyKB`) and
   `syncProblem` shows "(<message>, <size>)" in the banner and the card pop-up. Tests: `$SP/slim.mjs` (unit), `failpush3.cjs` (aborted fetch).
-- DEC 8 (v168, BUILT NOT RELEASED) — WHOLE-APP AUDIT (owner: "debug the whole app … especially performance"). Fixed:
+- DEC 8 (v168, RELEASED Dec 10) — WHOLE-APP AUDIT (owner: "debug the whole app … especially performance"). Fixed:
   (1) the not-on-Drive list lived at `mts-field-dirty` (visit prefix!) — the daily photo sweep took it for a visit and wrote a slim record over
   it, WIPING the list of cards waiting to upload. Now `mts-dirty-fields` (moved once by `_readDirty`, bogus "dirty" IDB record deleted,
   "dirty" in NOT_FIELDS). (2) `loadField` on an IndexedDB READ error used to return the slim localStorage copy (notes only); writers merged
@@ -281,7 +288,7 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   another's stage moves); localStorage-full drops small bookkeeping keys silently; a card is marked not-on-Drive only when its push is
   queued (3 s after the edit); photos keep full picture data 7 days after upload (records of 20–50 MB); Pipeline list not virtualized;
   one 770 KB JS bundle (no code splitting).
-- DEC 10 (v168, BUILT NOT RELEASED) — CREW SITE-PLAN LINKS (owner: how much space, how long, make them last ≥ 18 months). A link = one small JSON
+- DEC 10 (v168, RELEASED Dec 10) — CREW SITE-PLAN LINKS (owner: how much space, how long, make them last ≥ 18 months). A link = one small JSON
   in Netlify Blobs store `mts-plans` (pins, labels, parcel outline, Drive photo URLs — ~1–15 KB; the photos themselves are the card's
   photos already in the owner's Drive, nothing is copied). Lifetime = 2 years from creation (`LIFETIME_MS`; plans older than expiry
   get a start date on first open), then 410 + the plan is deleted. A link is a SNAPSHOT: later pins / photos / markup don't reach it.

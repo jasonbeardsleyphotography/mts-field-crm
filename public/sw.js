@@ -1,4 +1,4 @@
-// v168: Audit fixes (upload list, storage read errors, closing a card, lighter saves) + crew site-plan links: strong reads, retry on open, Drive cleanup keeps their photos.
+// v168: Audit fixes (upload list, storage read errors, closing a card, lighter saves), crew-link fixes, and the line-item builder: I/R/O switch, one-tap add from search, compact rows.
 // v167: Field card save: marked-up photos no longer send their full-size original to Drive; the sync banner shows the real error message and save size.
 // v166: Field card: multiple copies of a template; GTC tags; numbering per proposal; sync never loses a template or items; the "pending sync" banner and the SAVING light now say why and can retry.
 // v165: Field card: each template only offers its own operation's SingleOps item groups (GTC / PHC / LC), rebuilt from the Dec 7 item-groups export.

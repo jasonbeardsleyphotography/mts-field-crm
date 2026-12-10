@@ -322,59 +322,46 @@ export const shortTpl = (name) => String(name || "").replace(/^\d*\s*(GTC|PHC|LC
    (the numbers match the photos' # numbers), each with − / + quantity and ✕; tap a row for tree / where / note. Below:
    add line items straight from here — the template's standard items and recent items as one-tap chips, or search the
    whole SingleOps catalog. Everything is saved on the card as it happens (the same lineItems array as before). */
-// TARGET on each builder row: type, use the keyboard's own mic, or tap 🎤 (speech-to-text where the browser has it).
+// TARGET on each builder row (owner, Dec 10: the 🎤 button is replaced by the I / R / O switch — the keyboard's own mic still works).
 // Keeps its own text while typing and saves after a short pause / on leaving the box, so the card isn't
 // re-rendered on every letter.
-const getSR = () => (typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null);
-function TargetField({ value, onCommit }) {
+/* INCLUDED / RECOMMENDED / OPTIONAL (owner, Dec 10 — for mapping the proposal into SingleOps): `opt` on each line item,
+   "I" (default — also what a missing value means), "R" or "O". One compact button, each tap moves to the next. */
+export const OPT_CYCLE = ["I", "R", "O"];
+export const optOf = (it) => (it && (it.opt === "R" || it.opt === "O") ? it.opt : "I");
+const OPT_LOOK = {
+  I: { name: "Included",    bg: "#161c2c",               bd: "#2a3550", fg: "#c8d4e4" },
+  R: { name: "Recommended", bg: "rgba(16,185,129,.18)",  bd: "#10B981", fg: "#7fe0a8" },
+  O: { name: "Optional",    bg: "rgba(246,191,38,.16)",  bd: "#F6BF26", fg: "#F6BF26" },
+};
+function OptButton({ value, onChange }) {
+  const v = OPT_CYCLE.includes(value) ? value : "I";
+  const look = OPT_LOOK[v];
+  const next = OPT_CYCLE[(OPT_CYCLE.indexOf(v) + 1) % OPT_CYCLE.length];
+  return (
+    <button onClick={() => onChange(next)} data-opt={v} aria-label={`${look.name} — tap for ${OPT_LOOK[next].name}`} title={look.name}
+            style={{ width: 38, height: 34, flexShrink: 0, borderRadius: 8, cursor: "pointer", padding: 0, touchAction: "manipulation",
+                     background: look.bg, border: `1.5px solid ${look.bd}`, color: look.fg, fontSize: 17, fontWeight: 800, fontFamily: F }}>
+      {v}
+    </button>
+  );
+}
+function TargetField({ value, onCommit, opt, onOpt }) {
   const [text, setText] = useState(value);
-  const [listening, setListening] = useState(false);
-  const [hint, setHint] = useState("");
   const focused = useRef(false);
   const timer = useRef(null);
-  const recRef = useRef(null);
-  const inputRef = useRef(null);
-  useEffect(() => { if (!focused.current && !recRef.current) setText(value); }, [value]);
-  useEffect(() => () => { clearTimeout(timer.current); try { recRef.current?.abort(); } catch { /* ignore */ } }, []);
+  useEffect(() => { if (!focused.current) setText(value); }, [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const commit = (v) => { clearTimeout(timer.current); onCommit(v.trim()); };
   const change = (v) => { setText(v); clearTimeout(timer.current); timer.current = setTimeout(() => onCommit(v.trim()), 700); };
-  const keyboardMic = () => { setHint("Tap the 🎤 on your keyboard to speak."); inputRef.current?.focus(); setTimeout(() => setHint(""), 4000); };
-  const mic = () => {
-    if (recRef.current) { try { recRef.current.stop(); } catch { /* ignore */ } return; }
-    const SR = getSR();
-    if (!SR) { keyboardMic(); return; }
-    let rec;
-    try { rec = new SR(); } catch { keyboardMic(); return; }
-    const before = text.trim();
-    let heard = "";
-    rec.lang = "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    rec.onresult = (e) => {
-      heard = Array.from(e.results).map((r) => r[0]?.transcript || "").join(" ").trim();
-      setText([before, heard].filter(Boolean).join(" "));
-    };
-    rec.onerror = (e) => { if (e?.error !== "aborted" && e?.error !== "no-speech") keyboardMic(); };
-    rec.onend = () => {
-      recRef.current = null; setListening(false);
-      if (heard) commit([before, heard].filter(Boolean).join(" "));
-    };
-    recRef.current = rec; setListening(true); setHint("");
-    try { rec.start(); } catch { recRef.current = null; setListening(false); keyboardMic(); }
-  };
   return (
-    <div style={{ marginTop: 8 }}>
-      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        <input ref={inputRef} value={text} data-target-input placeholder="Target — e.g. Silver Maple"
-               onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; commit(text); }}
-               onChange={(e) => change(e.target.value)} enterKeyHint="done"
-               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-               style={{ ...input, flex: 1, minWidth: 0, padding: "9px 11px" }} />
-        <button onClick={mic} aria-label={listening ? "Stop listening" : "Speak the target"} data-target-mic
-                style={{ width: 44, height: 42, flexShrink: 0, borderRadius: 10, cursor: "pointer", fontSize: 19,
-                         background: listening ? "rgba(239,68,68,.25)" : "#161c2c", border: `1px solid ${listening ? "#ef4444" : "#2a3550"}` }}>
-          {listening ? "■" : "🎤"}
-        </button>
-      </div>
-      {(listening || hint) && <div style={{ fontSize: 12, color: listening ? "#fca5a5" : "#93a3b8", marginTop: 4, fontFamily: B }}>{listening ? "Listening… tap ■ when done" : hint}</div>}
+    <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 5 }}>
+      <input value={text} data-target-input placeholder="Target — e.g. Silver Maple"
+             onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; commit(text); }}
+             onChange={(e) => change(e.target.value)} enterKeyHint="done"
+             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+             style={{ ...input, flex: 1, minWidth: 0, padding: "6px 10px" }} />
+      <OptButton value={opt} onChange={onOpt} />
     </div>
   );
 }
@@ -435,7 +422,7 @@ function QtyPad({ item, value, onSet, onClose }) {
    "Same as #n" button that copies the first TREE TAKE-DOWN line's target on that proposal (owner, Dec 7). */
 const STUMP_LINE = /stump|soil and seed|soil & seed/i;
 const TREE_REMOVAL = /take ?down|tree removal/i;
-function ProposalBuilder({ tkey, jobTags = [], letter = "", start = 0, items, standard, onAdd, onQty, onMove, onTarget, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
+function ProposalBuilder({ tkey, jobTags = [], letter = "", start = 0, items, standard, onAdd, onQty, onMove, onTarget, onOpt, onRemove, onEdit, onSaveStandard, onClose, photoCounts }) {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState("");
   const [confirmDel, setConfirmDel] = useState(null);
@@ -449,7 +436,19 @@ function ProposalBuilder({ tkey, jobTags = [], letter = "", start = 0, items, st
     return catItems.filter((i) => { const l = i.toLowerCase(); return w.every((x) => l.includes(x)); }).slice(0, 40);
   }, [q, catItems]);
   const inCount = (name) => items.filter((it) => it.item === name).length;
-  const add = (name) => { onAdd(name); setAdded(name); setTimeout(() => setAdded((a) => (a === name ? "" : a)), 1600); };
+  const [flash, setFlash] = useState(null);
+  const searchRef = useRef(null);
+  const add = (name, fromSearch = false) => {
+    const id = onAdd(name);
+    setAdded(name); setTimeout(() => setAdded((a) => (a === name ? "" : a)), 1600);
+    if (fromSearch) {   // one tap = on the proposal: clear the search, drop the keyboard, show the new line (owner, Dec 10)
+      setQ(""); try { searchRef.current?.blur(); } catch { /* ignore */ }
+    }
+    if (id) {
+      setFlash(id); setTimeout(() => setFlash((f) => (f === id ? null : f)), 1500);
+      if (fromSearch) setTimeout(() => { try { document.querySelector(`[data-builder-row="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* ignore */ } }, 60);
+    }
+  };
   const name = tplName(tkey);
   const srcIdx = items.findIndex((x) => TREE_REMOVAL.test(x.item || "") && !STUMP_LINE.test(x.item || "") && (x.target || "").trim());
   const recentOnly = recent.items.filter((r) => !standard.includes(r) && catItems.includes(r)).slice(0, 10);
@@ -486,61 +485,64 @@ function ProposalBuilder({ tkey, jobTags = [], letter = "", start = 0, items, st
         )}
         <div style={label}>Line items on this proposal · {items.length}</div>
         {!items.length && <div style={{ fontSize: 13, color: "#7d8ca3", padding: "6px 2px 10px", fontFamily: B }}>Nothing yet — add line items below.</div>}
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {items.map((it, i) => (
-            <div key={it.id} data-builder-row={it.id} style={{ padding: "10px 10px", borderRadius: 12, background: "#111727", border: "1px solid #1f2a44" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, flexShrink: 0 }}>
-                <button onClick={() => onMove(it, -1)} disabled={i === 0} aria-label="Move up" data-move-up
-                        style={{ ...arrowBtn, opacity: i === 0 ? 0.25 : 1 }}>▲</button>
-                <span style={{ width: 30, height: 30, borderRadius: 15, background: "#F6BF26", color: "#1a1400", fontWeight: 800, fontFamily: F, display: "flex", alignItems: "center", justifyContent: "center" }} title="Photos with this # go with this line">{start + i + 1}</span>
-                <button onClick={() => onMove(it, 1)} disabled={i === items.length - 1} aria-label="Move down" data-move-down
-                        style={{ ...arrowBtn, opacity: i === items.length - 1 ? 0.25 : 1 }}>▼</button>
+        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          {items.map((it, i) => {
+            const sub = [it.location, it.notes].filter(Boolean).join(" · ") + (photoCounts[i + 1] ? `${it.location || it.notes ? " · " : ""}📷 ${photoCounts[i + 1]}` : "");
+            return (
+            <div key={it.id} data-builder-row={it.id} style={{ padding: "6px 7px", borderRadius: 10, background: flash === it.id ? "#173327" : "#111727", border: `1px solid ${flash === it.id ? "#10B981" : "#1f2a44"}`, transition: "background .4s, border-color .4s" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                <span style={{ width: 24, height: 24, borderRadius: 12, background: "#F6BF26", color: "#1a1400", fontSize: 13, fontWeight: 800, fontFamily: F, display: "flex", alignItems: "center", justifyContent: "center" }} title="Photos with this # go with this line">{start + i + 1}</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <button onClick={() => onMove(it, -1)} disabled={i === 0} aria-label="Move up" data-move-up
+                          style={{ ...arrowBtn, width: 24, height: 15, fontSize: 8, opacity: i === 0 ? 0.25 : 1 }}>▲</button>
+                  <button onClick={() => onMove(it, 1)} disabled={i === items.length - 1} aria-label="Move down" data-move-down
+                          style={{ ...arrowBtn, width: 24, height: 15, fontSize: 8, opacity: i === items.length - 1 ? 0.25 : 1 }}>▼</button>
+                </span>
               </span>
               <button onClick={() => onEdit(it)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-                <span style={{ display: "block", fontSize: 14.5, fontWeight: 700, color: it.item ? "#eef3f9" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
-                <span style={{ display: "block", fontSize: 12.5, color: "#93a3b8", marginTop: 2, fontFamily: B }}>
-                  {[it.location, it.notes].filter(Boolean).join(" · ") || "Tap for where + a note"}{photoCounts[i + 1] ? ` · 📷 ${photoCounts[i + 1]}` : ""}
-                </span>
+                <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, lineHeight: 1.25, color: it.item ? "#eef3f9" : "#F6BF26", fontFamily: B }}>{it.item || "⚠ Pick the SingleOps item"}</span>
+                {sub && <span style={{ display: "block", fontSize: 11.5, color: "#93a3b8", marginTop: 1, fontFamily: B }}>{sub}</span>}
               </button>
-              <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                <button onClick={() => onQty(it, Math.max(0, qtyOf(it) - 1))} aria-label="One less" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>−</button>
+              <span style={{ display: "flex", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                <button onClick={() => onQty(it, Math.max(0, qtyOf(it) - 1))} aria-label="One less" style={{ width: 30, height: 32, borderRadius: 8, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 18, padding: 0, cursor: "pointer" }}>−</button>
                 <button onClick={() => setPadFor(it)} data-qty aria-label="Type the quantity"
-                        style={{ minWidth: 46, height: 38, padding: "0 6px", borderRadius: 9, background: "#0a0c14", border: "1.5px solid #38bdf8", color: "#fff", fontSize: 17, fontWeight: 800, fontFamily: F, cursor: "pointer", opacity: qtyOf(it) ? 1 : 0.6 }}>{qtyOf(it)}</button>
-                <button onClick={() => onQty(it, qtyOf(it) + 1)} aria-label="One more" style={{ width: 36, height: 38, borderRadius: 9, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 20, cursor: "pointer" }}>+</button>
+                        style={{ minWidth: 40, height: 32, padding: "0 5px", borderRadius: 8, background: "#0a0c14", border: "1.5px solid #38bdf8", color: "#fff", fontSize: 15, fontWeight: 800, fontFamily: F, cursor: "pointer", opacity: qtyOf(it) ? 1 : 0.6 }}>{qtyOf(it)}</button>
+                <button onClick={() => onQty(it, qtyOf(it) + 1)} aria-label="One more" style={{ width: 30, height: 32, borderRadius: 8, background: "#161c2c", border: "1px solid #2a3550", color: "#fff", fontSize: 18, padding: 0, cursor: "pointer" }}>+</button>
               </span>
               {confirmDel === it.id ? (
-                <button onClick={() => { onRemove(it.id); setConfirmDel(null); }} style={{ padding: "9px 10px", borderRadius: 9, background: "rgba(200,60,60,.2)", border: "1px solid rgba(200,60,60,.5)", color: "#ff7070", fontSize: 11, fontWeight: 800, cursor: "pointer", fontFamily: F }}>REMOVE?</button>
+                <button onClick={() => { onRemove(it.id); setConfirmDel(null); }} style={{ padding: "8px 7px", borderRadius: 8, background: "rgba(200,60,60,.2)", border: "1px solid rgba(200,60,60,.5)", color: "#ff7070", fontSize: 10.5, fontWeight: 800, cursor: "pointer", fontFamily: F }}>REMOVE?</button>
               ) : (
-                <button onClick={() => { setConfirmDel(it.id); setTimeout(() => setConfirmDel((c) => (c === it.id ? null : c)), 3500); }} aria-label="Remove" style={{ width: 36, height: 38, borderRadius: 9, background: "transparent", border: "1px solid #2a3550", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><IconX size={14} color="#c08a8a" /></button>
+                <button onClick={() => { setConfirmDel(it.id); setTimeout(() => setConfirmDel((c) => (c === it.id ? null : c)), 3500); }} aria-label="Remove" style={{ width: 30, height: 32, borderRadius: 8, background: "transparent", border: "1px solid #2a3550", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0 }}><IconX size={13} color="#c08a8a" /></button>
               )}
             </div>
-            <TargetField value={it.target || ""} onCommit={(v) => onTarget(it, v)} />
+            <TargetField value={it.target || ""} onCommit={(v) => onTarget(it, v)} opt={optOf(it)} onOpt={(v) => onOpt(it, v)} />
             {(() => {   // stump lines: one tap copies the target of the tree removal on this proposal (owner, Dec 7)
               if (!STUMP_LINE.test(it.item || "") || srcIdx < 0 || srcIdx === i) return null;
               const src = items[srcIdx].target.trim();
               if (src === (it.target || "").trim()) return <div data-copy-target-done style={{ marginTop: 6, fontSize: 12, color: "#7fe0a8", fontFamily: B }}>✓ Same target as #{start + srcIdx + 1}</div>;
               return (
                 <button data-copy-target onClick={() => onTarget(it, src)}
-                        style={{ marginTop: 6, width: "100%", minHeight: 40, display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 10, background: "rgba(56,189,248,.10)", border: "1px dashed #2a4a66", color: "#bfe6ff", fontSize: 13, fontWeight: 600, fontFamily: B, cursor: "pointer", textAlign: "left" }}>
+                        style={{ marginTop: 5, width: "100%", minHeight: 34, display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 10, background: "rgba(56,189,248,.10)", border: "1px dashed #2a4a66", color: "#bfe6ff", fontSize: 13, fontWeight: 600, fontFamily: B, cursor: "pointer", textAlign: "left" }}>
                   <span style={{ fontSize: 15 }}>⧉</span>
                   <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Same as #{start + srcIdx + 1}: “{src}”</span>
                 </button>
               );
             })()}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {items.length > 1 && <div style={{ fontSize: 11.5, color: "#7d8ca3", marginTop: 8, fontFamily: B }}>▲ ▼ = the order on the proposal · tap the blue number to type a quantity</div>}
         <div style={{ ...label, marginTop: 22 }}>Add line items</div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`🔎 Search ${tplCat(tkey)} item groups — e.g. ${tplCat(tkey) === "PHC" ? "foliar, bark drench" : tplCat(tkey) === "LC" ? "lawn care, aeration" : "take down, stump, cable"}`} style={input} />
+        <input ref={searchRef} data-item-search value={q} onChange={(e) => setQ(e.target.value)} placeholder={`🔎 Search ${tplCat(tkey)} item groups — e.g. ${tplCat(tkey) === "PHC" ? "foliar, bark drench" : tplCat(tkey) === "LC" ? "lawn care, aeration" : "take down, stump, cable"}`} style={input} />
         {matches.length > 0 && (
           <div style={{ marginTop: 8, border: "1px solid #253049", borderRadius: 12, overflow: "hidden" }}>
             {matches.map((m) => {
               const n = inCount(m);
               return (
-                <button key={m} onClick={() => add(m)} data-add-item={m} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "13px 12px", background: "transparent", border: "none", borderBottom: "1px solid #1a2035", color: "#e2e9f2", fontSize: 14.5, cursor: "pointer", fontFamily: B }}>
+                <button key={m} onMouseDown={(e) => e.preventDefault()} onClick={() => add(m, true)} data-add-item={m} data-search-hit style={{ touchAction: "manipulation", display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "13px 12px", background: "transparent", border: "none", borderBottom: "1px solid #1a2035", color: "#e2e9f2", fontSize: 14.5, cursor: "pointer", fontFamily: B }}>
                   <span style={{ width: 28, height: 28, borderRadius: 14, background: "rgba(56,189,248,.15)", color: "#7fd3ff", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>+</span>
                   <span style={{ flex: 1 }}>{m}</span>
                   {n > 0 && <b style={{ fontSize: 12, color: "#7fe0a8" }}>✓ on it{n > 1 ? ` ×${n}` : ""}</b>}
@@ -740,7 +742,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
                          letter={blocks.length > 1 ? proposalLetter(blocks.indexOf(building)) : ""}
                          standard={[...new Set(tplItemsFor(tplName(building)) || [])].length ? [...new Set(tplItemsFor(tplName(building)))] : recipes[baseTpl(tplName(building))]?.items || []}
                          photoCounts={photoNoCounts[building] || {}}
-                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: Date.now() }; pushRecent(it); setLineItems((prev) => [...prev, it]); }}
+                         onAdd={(item) => { const it = { id: newId(), tpl: building, item, target: "", location: "", qty: defaultQty(item), notes: "", ord: Date.now() }; pushRecent(it); setLineItems((prev) => [...prev, it]); return it.id; }}
                          onQty={(it, qty) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)))}
                          onMove={(it, dir) => {
                            const list = byTpl[building] || []; const i = list.findIndex((x) => x.id === it.id); const j = i + dir;
@@ -750,6 +752,7 @@ export default function ProposalBlocks({ templates, setTemplates, lineItems, set
                            setLineItems((prev) => prev.map((x) => (x.id in ordOf && x.ord !== ordOf[x.id] ? { ...x, ord: ordOf[x.id] } : x)));
                          }}
                          onTarget={(it, target) => setLineItems((prev) => prev.map((x) => (x.id === it.id && (x.target || "") !== target ? { ...x, target } : x)))}
+                         onOpt={(it, opt) => setLineItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, opt } : x)))}
                          onRemove={(id) => setLineItems((prev) => prev.filter((x) => x.id !== id))}
                          onEdit={(it) => setSheet({ item: it, isNew: false })}
                          onSaveStandard={() => saveUsual(building)}
