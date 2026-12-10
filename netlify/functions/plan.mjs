@@ -14,13 +14,18 @@
    date, so they get one the first time they're opened.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-import { getStore } from "@netlify/blobs";
+import { getStore as rawGetStore } from "@netlify/blobs";
 import { authorizeRequest } from "../lib/accounts.mjs";
 
 const STORE = "mts-plans";
 const MAX_BODY = 256 * 1024;              // plans are small: coords + labels + URLs
 const ID_RE = /^[a-zA-Z0-9_-]{1,40}$/;
 const LIFETIME_MS = 2 * 365 * 24 * 60 * 60 * 1000;   // 2 years
+
+// STRONG reads (CLAUDE.md rule): the app copies the link the instant the button is tapped and the plan is saved a moment
+// later; Blobs' default (eventual) read can lag ~60 s, so a crew member who opened the link straight away got "not found".
+const getStore = (name) => rawGetStore({ name, consistency: "strong" });
+const idOfUrl = (u) => (String(u || "").match(/[?&]id=([a-zA-Z0-9_-]+)/) || String(u || "").match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || [])[1] || null;
 
 const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), {
@@ -37,6 +42,27 @@ async function callerIsAuthed(req) {
 
 export default async (req) => {
   const url = new URL(req.url);
+
+  // GET /api/plan?refs=1 (signed-in only): every Drive photo id that a live crew link shows. The app's "clean up Drive
+  // duplicates" tool keeps these: a link keeps pointing at the photo file it was made with, even after the card's photo
+  // was re-uploaded (marked up) under the same name — which made the old file look like a deletable duplicate.
+  if (req.method === "GET" && url.searchParams.get("refs") === "1") {
+    if (!(await callerIsAuthed(req))) return json({ error: "unauthorized" }, 401);
+    try {
+      const store = getStore(STORE);
+      const ids = new Set(); let plans = 0;
+      const { blobs } = await store.list();
+      for (const b of blobs || []) {
+        let plan = null; try { plan = JSON.parse(await store.get(b.key) || "null"); } catch {}
+        if (!plan) continue;
+        plans++;
+        for (const p of plan.pins || []) { const id = idOfUrl(p.photo); if (id) ids.add(id); }
+      }
+      return json({ plans, ids: [...ids] }, 200, { "Cache-Control": "no-store" });
+    } catch {
+      return json({ error: "store_error" }, 500);
+    }
+  }
 
   if (req.method === "GET") {
     const id = url.searchParams.get("id") || "";

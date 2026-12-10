@@ -281,6 +281,16 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   another's stage moves); localStorage-full drops small bookkeeping keys silently; a card is marked not-on-Drive only when its push is
   queued (3 s after the edit); photos keep full picture data 7 days after upload (records of 20–50 MB); Pipeline list not virtualized;
   one 770 KB JS bundle (no code splitting).
+- DEC 10 (v168, BUILT NOT RELEASED) — CREW SITE-PLAN LINKS (owner: how much space, how long, make them last ≥ 18 months). A link = one small JSON
+  in Netlify Blobs store `mts-plans` (pins, labels, parcel outline, Drive photo URLs — ~1–15 KB; the photos themselves are the card's
+  photos already in the owner's Drive, nothing is copied). Lifetime = 2 years from creation (`LIFETIME_MS`; plans older than expiry
+  get a start date on first open), then 410 + the plan is deleted. A link is a SNAPSHOT: later pins / photos / markup don't reach it.
+  Fixed: (1) plan.mjs read with Blobs' default eventual consistency while the app copies the link the instant it's tapped → a link
+  opened straight away could say "Site plan not found" — now `{consistency:"strong"}` + PlanView asks again twice (3 s apart) on 404.
+  (2) Settings → Drive duplicate cleanup could delete a photo a crew link still shows (a marked-up photo re-uploads under the SAME file
+  name; the card then points at the new file and the old one looked like a duplicate). New `GET /api/plan?refs=1` (signed-in) lists
+  every photo id used by live links; DriveCleanup keeps them and refuses to scan if that list can't be read. Tests: `$SP/plant/t.mjs`
+  (server, fake Blobs), `$SP/planview.cjs` (404-then-200, 410).
 - Visit order per day: `mts-route-order` (ids) + `mts-route-order-at` (when set BY HAND). Only hand-set orders
   sync, inside app-state.json as `routeOrder`, newest per day wins; saveAppState merges with Drive's copy first.
 - AI video summary: edge function `netlify/edge-functions/video-summary.js` (Drive → Gemini file upload → streamed

@@ -63,8 +63,15 @@ export default function PlanView({ planId }) {
     let dead = false;
     (async () => {
       try {
-        const r = await fetch(`/api/plan?id=${encodeURIComponent(planId)}`);
-        if (dead) return;
+        // A link opened the moment it was sent can arrive just before the plan is saved: ask again a couple of times.
+        let r = null;
+        for (let i = 0; i < 3; i++) {
+          r = await fetch(`/api/plan?id=${encodeURIComponent(planId)}`, { cache: "no-store" });
+          if (dead) return;
+          if (r.status !== 404 || i === 2) break;
+          await new Promise(res => setTimeout(res, 3000));
+          if (dead) return;
+        }
         if (r.status === 404) { setState("missing"); return; }
         if (r.status === 410) { setState("expired"); return; }
         if (!r.ok) { setState("error"); return; }

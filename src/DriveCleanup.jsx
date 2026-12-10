@@ -35,9 +35,18 @@ function fmtBytes(n) {
   return `${Math.round(n / 1024)} KB`;
 }
 
+// Photos shown by crew site-plan links (server list). If this can't be read, the scan stops — deleting a photo a crew link
+// still shows would break that link for good.
+async function crewLinkPhotoIds(token) {
+  const r = await fetch("/api/plan?refs=1", { credentials: "same-origin", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!r.ok) throw new Error("Couldn't check which photos your crew links use — try again in a minute.");
+  const d = await r.json();
+  return new Set(Array.isArray(d.ids) ? d.ids : []);
+}
+
 // Every Drive id the app's own records still point at.
-async function collectReferencedIds() {
-  const ids = new Set();
+async function collectReferencedIds(token) {
+  const ids = await crewLinkPhotoIds(token);
   const idOf = (url) => {
     const m = String(url || "").match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
               String(url || "").match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
@@ -84,7 +93,7 @@ export default function DriveCleanup({ onClose, token }) {
     try {
       const [files, referenced, store] = await Promise.all([
         listAppPhotoFiles(tok),
-        collectReferencedIds(),
+        collectReferencedIds(tok),
         getDriveStorage(tok).catch(() => null),
       ]);
       setStorage(store);
