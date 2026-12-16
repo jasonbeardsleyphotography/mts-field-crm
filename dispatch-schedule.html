@@ -269,6 +269,10 @@ tr.winter td:first-child{box-shadow:inset 3px 0 0 #4aa3ff}
 .field{background:var(--mint);color:var(--mintInk);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .field h2{font-size:clamp(20px,2.2vw,28px);line-height:1.1;margin:0}
 .field p{margin:0;font-size:13px}
+.perf .kpis{margin:8px 0 4px}.perf .kpi{border:1px solid var(--edge,var(--line));border-radius:8px;padding:8px 10px}.perf .kpi.g b{color:#14864a}.perf .kpi.r b{color:#c62828}.perf .kpi.y b{color:#a36a00}
+.pbar{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0 2px;border:1px solid var(--line)}.pbar i{display:block;height:100%}
+.pkey{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute)}.pkey i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.perf h3{font-size:14px;margin:18px 0 4px}.perf .note{font-size:12.5px;color:var(--mute);max-width:900px}.perf .warnbox{border-left:4px solid #f0c050;background:light-dark(#fff8e6,#2a2412);padding:8px 12px;border-radius:6px;font-size:13px;margin:8px 0}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:8px 12px}
 .kpi b{display:block;font-family:Inter,sans-serif;font-size:20px;line-height:1.1;white-space:nowrap}
 .kpi span{font-size:11.5px}
@@ -382,7 +386,7 @@ table.stack thead{display:none}table.stack tr{display:grid;grid-template-columns
 <div class="band"><div class="wrap">
   <div class="top">
     <nav class="apptabs" aria-label="Dispatch"><a href="/dispatch/" title="People, crews and equipment for the day">Shop Board</a><a class="on" aria-current="page" href="/dispatch/schedule">Schedule</a></nav>
-    <nav id="screens" class="segtabs" aria-label="Schedule screens"><button data-scr="find" title="Find the right jobs for a crew: filters, list and map">Find work</button><button data-scr="purg" title="Jobs on hold — they come back to the backlog on their return date">Purgatory <span id="nPurg" class="navn"></span></button><button data-scr="wait" title="Look a client up while they're on the phone: promise, expected weeks, notes">Wait List</button><button data-scr="stump" title="Stump grinding visits waiting to be ground">Stumps</button><button data-scr="plan" title="Capacity, priority work, stumps, zones and the full job list">Planning</button></nav>
+    <nav id="screens" class="segtabs" aria-label="Schedule screens"><button data-scr="find" title="Find the right jobs for a crew: filters, list and map">Find work</button><button data-scr="purg" title="Jobs on hold — they come back to the backlog on their return date">Purgatory <span id="nPurg" class="navn"></span></button><button data-scr="wait" title="Look a client up while they're on the phone: promise, expected weeks, notes">Wait List</button><button data-scr="stump" title="Stump grinding visits waiting to be ground">Stumps</button><button data-scr="plan" title="Capacity, priority work, stumps, zones and the full job list">Planning</button><button data-scr="perf" title="How we did: work started inside the promised backlog range, early, or late">Performance</button></nav>
     <div class="ctl">
       <div class="seg stumpsw" id="sw" role="group" aria-label="Stump hours"><span class="swl">Stumps</span><button data-sw="1" title="Count stump grinding, debris removal and soil &amp; seed hours">On</button><button data-sw="0" title="Leave all stump hours out, and hide stump-only jobs">Off</button></div>
       <div class="seg" id="hu" role="group" aria-label="Hours shown in"><button data-hu="OSH" title="Show hours as on-site hours (6.24 per person per day)">OSH</button><button data-hu="SH" title="Show hours as sales hours (8 per person per day)">SH</button></div>

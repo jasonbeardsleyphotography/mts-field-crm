@@ -36,6 +36,8 @@
      POST   geocode  {items:[{id,addr}]}  (dispatch) lat/lng, cached
      GET    planner                 (dispatch) the new Schedule (Backlog planner): { model, modelAt, modelBy, edits }
      PUT    planner/model {…}       (dispatch) the parsed reports, shared by everyone (replaces the last upload)
+     GET    planner/history         (dispatch) every visit ever seen in a Visit export, for the Performance tab
+     POST   planner/history {visits} (dispatch) merge an upload's visits into it (newest upload wins per visit)
      POST   planner/edit {ops:[{s,k,v}]}  one change per (section, key) — notes / timing / log / purgatory / delay / capacity…
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -280,6 +282,32 @@ export default async (req) => {
     await D().set("planner/model", text);
     await D().set("planner/meta", JSON.stringify({ at, by, jobs: m.jobs.length }));
     return json({ ok: true, at, by });
+  }
+  /* PERFORMANCE HISTORY (owner, Dec 16: "how we performed vs our backlog range"): every visit seen in a Visit export —
+     open AND completed — { ref: { name, town, activeAt, start, done, promised, rep, hrs, tags, seasonal, stumps, stage } },
+     merged per visit across uploads (the newest upload wins for a visit; visits never seen again are kept). The first read
+     takes over the history the OLD Backlog tab collected (backlog/current.history, Nov 25 – Dec 4). Strong reads. */
+  const histSeed = async () => { try { return JSON.parse((await D().get("backlog/current")) || "{}").history || {}; } catch { return {}; } };
+  if (route === "planner/history" && method === "GET") {
+    let raw = await D().get("planner/history");
+    if (!raw) {
+      const old = await histSeed();
+      raw = JSON.stringify({ visits: old, at: null, seeded: Object.keys(old).length });
+      if (Object.keys(old).length) await D().set("planner/history", raw);
+    }
+    return new Response(raw, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+  if (route === "planner/history" && method === "POST") {
+    const b = await body();
+    const v = b && b.visits && typeof b.visits === "object" && !Array.isArray(b.visits) ? b.visits : null;
+    if (!v || Object.keys(v).length > 30000) return json({ error: "bad_data" }, 400);
+    let cur = {}; try { cur = JSON.parse((await D().get("planner/history")) || "{}"); } catch {}
+    const visits = { ...(cur.visits || (await histSeed())) };
+    for (const [ref, rec] of Object.entries(v)) if (/^[\w-]{1,20}$/.test(ref) && rec && typeof rec === "object" && rec.activeAt) visits[ref] = rec;
+    const text = JSON.stringify({ visits, at: Date.now(), by: me.name || me.email, seeded: cur.seeded || 0 });
+    if (text.length > 4_500_000) return json({ error: "too_big" }, 413);
+    await D().set("planner/history", text);
+    return json({ ok: true, count: Object.keys(visits).length });
   }
   if (route === "planner/edit" && method === "POST") {
     const b = await body();

@@ -364,6 +364,18 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     (filters set it), hand pan/zoom is kept. Canvas markers (preferCanvas), hover tooltip = mapTip, click = openDot. Shop ★ geocoded
     from "400 Western Dr, Rochester, NY 14623". Test: `$SP/smap.cjs` (fake API + geocoder). NOTE: check-undef.mjs mis-reads a bare
     `import "x.css";` placed BEFORE another import (it reported ZIP_LIST undeclared) — keep side-effect imports after the named ones.
+  - DEC 16 (v169): PERFORMANCE TAB REBUILT on the Schedule page (owner: "how we performed vs our backlog range"; the old React
+    Performance.jsx is dead code since v162 and its data stopped growing). Schedule → Performance (`perfScreen` in planner.js, hash
+    #perf). DATA: `mts-dispatch` `planner/history` = { visits: { ref: { name, town, activeAt, start, done, promised, rep, hrs, tags,
+    seasonal, stumps, stage } }, at, by } — every row of each uploaded Visit export (open AND completed, `historyFromVisitCsv`), POSTed
+    on upload and merged per visit on a strong read (newest upload wins; visits never seen again are kept). The first GET takes over
+    the old Backlog tab's `backlog/current.history` (Nov 25 – Dec 4). RULE = the Schedule's own (calendar weeks from Converted to
+    Active): a p–(p+2) promise = work STARTS in week p…p+2 (start = Start, else completion day); before week p = early, after = late
+    (late by = weeks − (p+2)). Left out: no Backlog weeks, 99 / winter / 08 seasonal. Measured on their own: emergencies (done ≤ 5 days),
+    priority (done ≤ 2 weeks), stump-only visits (started ≤ 4 weeks). Range chips 3 / 6 / 12 months / all (by START date,
+    `gtc-perf-range`). Shows: tiles, a bar of where starts landed (early / in range / ≤1 / 1–2 / 2–4 / 4+ wk late), tables by month
+    started / month sold / promise / rep, worst late starts, not-started-and-past-range. Needs the Visit export with ALL stages.
+    Tests: `$SP/perf.cjs` (page + upload), `$SP/dt/t.mjs` (server route with fake Blobs).
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.

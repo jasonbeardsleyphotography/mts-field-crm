@@ -1003,6 +1003,111 @@ function mapTip(j) {
   return `<div class="tt-n">${esc(j.last)}${j.first ? ", " + esc(j.first) : ""} <span class="mute">#${esc(j.ref)}</span></div><div>${h} · ${fmt(j.weeks, 1)} wk</div><div class="l3">${tagHtml(j) || `<span class="notag">NO TAGS</span>`}</div>`;
 }
 
+/* ================= SCREEN · PERFORMANCE (owner, Dec 16: "how we performed vs our backlog range") =================
+   Rebuilt from the old Dispatch Performance tab. For every visit in the Visit exports uploaded so far (open AND completed,
+   kept on the server in planner/history): the day it was sold (Converted to Active), the promise (Backlog weeks) and the day
+   the work STARTED (Start; if none, the completion day). Same rule as Find work: a "10–12" promise = the work starts in
+   week 10, 11 or 12 after the sale (calendar weeks) — before week 10 = early, after week 12 = late. Left out: no promise,
+   99 / winter (seasonal), and visits measured on their own below — emergencies (≤ 5 days), priority (≤ 2 weeks) and
+   stump-only visits. The promise used is SingleOps' (the contract), not a client delay set here. */
+let VISIT_HIST = null;
+let PERF = null;
+let PERF_RANGE = (() => { try { return localStorage.getItem("gtc-perf-range") || "12"; } catch { return "12"; } })();
+const PRANGES = [["3", "Last 3 months"], ["6", "Last 6 months"], ["12", "Last 12 months"], ["all", "Everything on file"]];
+const pd = (s) => (s ? new Date(s + "T12:00:00") : null);
+const kindOfVisit = (ref, h) => {
+  const t = h.tags || [];
+  if (t.some((x) => /EMERGENCY/i.test(x))) return "emergency";
+  if (t.some((x) => /\*\*PRIORITY\*\*|^07 PRIORITY/i.test(x))) return "priority";
+  const tree = t.some((x) => /^0[23] /.test(x) && !/STUMP|GRIND/i.test(x));
+  if ((h.stumps || t.some((x) => /STUMP|SEED|SOIL/i.test(x))) && !tree && (h.tags ? true : /-\d+$/.test(ref) && !/-1$/.test(ref))) return "stump";
+  return "main";
+};
+function perfRows(visits) {
+  const out = [], left = { none: 0, flex: 0 };
+  for (const [ref, h] of Object.entries(visits || {})) {
+    const sold = pd(h.activeAt); if (!sold) continue;
+    const kind = kindOfVisit(ref, h);
+    let st = pd(h.start && h.start <= iso(today) ? h.start : ""); const dn = pd(h.done); if (!st && dn) st = dn;
+    if (st && st < sold) st = sold;
+    const r = { ref, ...h, kind, sold, st, dn, wks: ((st || today) - sold) / 6048e5 };
+    if (kind === "main") {
+      const p = h.promised;
+      if (p == null || !(p >= 1)) { left.none++; continue; }
+      if (p >= 99 || h.seasonal) { left.flex++; continue; }
+      r.p = p; r.over = r.wks - (p + 2);
+      r.res = !st ? (r.over > 0 ? "waitLate" : "wait") : r.wks < p - 1 ? "early" : r.over <= 0 ? "on" : "late";
+    }
+    out.push(r);
+  }
+  return { rows: out, left };
+}
+const pctx = (n, d) => (d ? Math.round((100 * n) / d) + "%" : "—");
+const avgx = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+const f1x = (n) => (n == null || !isFinite(n) ? "—" : n.toFixed(1));
+const lateBand = (o) => (o <= 1 ? 0 : o <= 2 ? 1 : o <= 4 ? 2 : 3);
+function perfTable(title, keyLabel, groups) {
+  const rows = groups.map(([label, l]) => { const late = l.filter((r) => r.res === "late"); return `<tr><td>${esc(label)}</td><td class="r">${l.length}</td><td class="r" style="color:#14864a">${pctx(l.filter((r) => r.res === "on").length, l.length)}</td><td class="r">${pctx(l.filter((r) => r.res === "early").length, l.length)}</td><td class="r" style="color:${late.length ? "#c62828" : "inherit"}">${pctx(late.length, l.length)}</td><td class="r">${f1x(avgx(l.map((r) => r.p)))}–${f1x(avgx(l.map((r) => r.p + 2)))} wk</td><td class="r">${f1x(avgx(l.map((r) => r.wks)))} wk</td><td class="r">${late.length ? "+" + f1x(avgx(late.map((r) => r.over))) + " wk" : "—"}</td></tr>`; }).join("");
+  return `<h3>${esc(title)}</h3><div class="scroll"><table><thead><tr><th>${esc(keyLabel)}</th><th class="r">Started</th><th class="r">In the range</th><th class="r">Early</th><th class="r">Late</th><th class="r">Promised (avg)</th><th class="r">Sold → start (avg)</th><th class="r">Avg late by</th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="mute">Nothing yet.</td></tr>`}</tbody></table></div>`;
+}
+function perfScreen() {
+  if (PERF === null) {
+    PERF = "loading";
+    API("planner/history").then((r) => { PERF = r || { visits: {} }; if (scr === "perf") render(true); }).catch((e) => { PERF = { error: e.message, visits: {} }; if (scr === "perf") render(true); });
+  }
+  if (PERF === "loading") return `<div class="empty">Loading the performance history…</div>`;
+  const visits = PERF.visits || {};
+  const { rows, left } = perfRows(visits);
+  const from = PERF_RANGE === "all" ? null : (() => { const d = new Date(today); d.setMonth(d.getMonth() - +PERF_RANGE); return d; })();
+  const inR = (d) => d && (!from || d >= from);
+  const main = rows.filter((r) => r.kind === "main"), started = main.filter((r) => r.st && inR(r.st)), waiting = main.filter((r) => !r.st);
+  const on = started.filter((r) => r.res === "on"), early = started.filter((r) => r.res === "early"), late = started.filter((r) => r.res === "late");
+  const pastNow = waiting.filter((r) => r.res === "waitLate").sort((a, b) => b.over - a.over);
+  const completed = Object.values(visits).filter((h) => h.done).length;
+  // the spread against the range: early · in the range · up to 1 / 2 / 4 / more weeks late
+  const bands = [early.length, on.length, ...[0, 1, 2, 3].map((b) => late.filter((r) => lateBand(r.over) === b).length)];
+  const bandC = ["#7fb3e6", "#2e9e5b", "#f2c14e", "#ee8530", "#de5a2c", "#8c141e"], bandL = ["Early", "In the range", "≤ 1 wk late", "1–2 wk late", "2–4 wk late", "4+ wk late"];
+  const tot = bands.reduce((a, b) => a + b, 0);
+  const grp = (f, sort) => Object.entries(started.reduce((m, r) => { const k = f(r); (m[k] = m[k] || []).push(r); return m; }, {})).sort(sort);
+  const byMonth = grp((r) => r.activeAt.slice(0, 7), (a, b) => b[0].localeCompare(a[0])).map(([k, l]) => [new Date(k + "-15T12:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" }), l]);
+  const byStart = grp((r) => iso(r.st).slice(0, 7), (a, b) => b[0].localeCompare(a[0])).map(([k, l]) => [new Date(k + "-15T12:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" }), l]);
+  const byProm = grp((r) => r.p, (a, b) => +a[0] - +b[0]).map(([k, l]) => [`${k}–${+k + 2} weeks`, l]);
+  const byRep = grp((r) => r.rep || "—", (a, b) => b[1].length - a[1].length);
+  const worst = late.sort((a, b) => b.over - a.over).slice(0, 30);
+  const sep = (kind, title, target, limitDays, unit) => {
+    const l = rows.filter((r) => r.kind === kind), dn = l.filter((r) => (kind === "stump" ? r.st : r.dn) && inR(kind === "stump" ? r.st : r.dn));
+    const days = (r) => ((kind === "stump" ? r.st : r.dn) - r.sold) / 864e5;
+    const ok = dn.filter((r) => days(r) <= limitDays).length, open = l.filter((r) => !(kind === "stump" ? r.st : r.dn)).length;
+    const a = avgx(dn.map(days));
+    return `<div class="kpi"><b>${dn.length ? pctx(ok, dn.length) : "—"}</b><span><b style="display:inline;font-size:12.5px">${title}</b> · ${target}<br>${dn.length} ${kind === "stump" ? "started" : "done"} · avg ${a == null ? "—" : unit === "d" ? Math.round(a) + " days" : f1x(a / 7) + " wk"}${open ? ` · ${open} still open` : ""}</span></div>`;
+  };
+  const md2 = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" });
+  return `<div class="perf">
+  <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><div class="seg sm">${PRANGES.map(([k, l]) => `<button data-prange="${k}" aria-pressed="${PERF_RANGE === k}">${l}</button>`).join("")}</div>
+    <span class="mute small">${Object.keys(visits).length} visits on file · ${completed} completed${PERF.at ? ` · last added ${mdy(new Date(PERF.at))}${PERF.by ? " by " + esc(PERF.by) : ""}` : ""}</span></div>
+  ${PERF.error ? `<div class="warnbox">Couldn't load the history (${esc(PERF.error)}).</div>` : ""}
+  ${completed < 20 ? `<div class="warnbox">Only ${completed} completed visits are on file. For real numbers, upload the SingleOps <b>Visit export with ALL stages</b> (Active <b>and</b> Completed) covering the months you want to measure — ⬆ Upload reports, top right. Each upload adds to the history; nothing is lost.</div>` : ""}
+  <p class="note">Measured against SingleOps' promise: a <b>10–12</b> week promise means the work <b>starts</b> in week 10, 11 or 12 after the sale (sold = Converted to Active; started = the visit's Start, or its completion day). Before that = early, after = late. Left out: ${left.none} with no Backlog weeks, ${left.flex} flexible / seasonal (99, winter, 08 tags); emergencies, priority and stump-only visits are measured on their own at the bottom. Months = when the work started.</p>
+  <div class="kpis">
+    <div class="kpi"><b>${started.length}</b><span>jobs started ${PERF_RANGE === "all" ? "(everything)" : "in the " + PRANGES.find((x) => x[0] === PERF_RANGE)[1].toLowerCase()}</span></div>
+    <div class="kpi g"><b>${pctx(on.length + early.length, started.length)}</b><span>started inside the range or early<br>${on.length} in range · ${early.length} early</span></div>
+    <div class="kpi r"><b>${pctx(late.length, started.length)}</b><span>started late${late.length ? `<br>by ${f1x(avgx(late.map((r) => r.over)))} wk on average` : ""}</span></div>
+    <div class="kpi"><b>${f1x(avgx(started.map((r) => r.wks)))} wk</b><span>sold → started, average<br>promised ${f1x(avgx(started.map((r) => r.p)))}–${f1x(avgx(started.map((r) => r.p + 2)))} wk on average</span></div>
+    <div class="kpi y"><b>${pastNow.length}</b><span>not started yet, already past their range<br>${waiting.length} not started in all</span></div>
+  </div>
+  ${tot ? `<h3>Where the starts landed against the promised range</h3><div class="pbar">${bands.map((n, i) => n ? `<i style="width:${(100 * n) / tot}%;background:${bandC[i]}" title="${bandL[i]}: ${n}"></i>` : "").join("")}</div>
+  <div class="pkey">${bands.map((n, i) => `<span><i style="background:${bandC[i]}"></i>${bandL[i]} <b>${n}</b> (${pctx(n, tot)})</span>`).join("")}</div>` : ""}
+  ${perfTable("By month the work started", "Started in", byStart)}
+  ${perfTable("By month sold", "Sold in", byMonth)}
+  ${perfTable("By promise", "Promised", byProm)}
+  ${perfTable("By sales rep", "Rep", byRep)}
+  <h3>Started late — worst first</h3>${worst.length ? `<div class="scroll"><table><thead><tr><th>Job</th><th>Client</th><th>Sold</th><th class="r">Promised</th><th class="r">Started after</th><th class="r">Late by</th></tr></thead><tbody>${worst.map((r) => `<tr><td>#${esc(r.ref)}</td><td><b>${esc(r.name)}</b> <span class="mute">${esc(r.town || "")}</span></td><td>${md2(r.sold)}</td><td class="r">${r.p}–${r.p + 2} wk</td><td class="r">${f1x(r.wks)} wk</td><td class="r" style="color:#c62828"><b>+${f1x(r.over)} wk</b></td></tr>`).join("")}</tbody></table></div>` : `<div class="mute small">None in this period.</div>`}
+  ${pastNow.length ? `<h3>Not started and already past the range (${pastNow.length})</h3><div class="scroll"><table><thead><tr><th>Job</th><th>Client</th><th>Sold</th><th class="r">Promised</th><th class="r">Waiting</th><th class="r">Past by</th></tr></thead><tbody>${pastNow.slice(0, 40).map((r) => `<tr><td>#${esc(r.ref)}</td><td><b>${esc(r.name)}</b> <span class="mute">${esc(r.town || "")}</span></td><td>${md2(r.sold)}</td><td class="r">${r.p}–${r.p + 2} wk</td><td class="r">${f1x(r.wks)} wk</td><td class="r" style="color:#a36a00"><b>+${f1x(r.over)} wk</b></td></tr>`).join("")}</tbody></table></div><p class="note">From the last upload: a visit started or finished since then shows here until the next upload.</p>` : ""}
+  <h3>Measured on their own</h3>
+  <div class="kpis">${sep("emergency", "🚨 Emergencies", "done within 5 days", 5, "d")}${sep("priority", "⭐ Priority", "done within 2 weeks", 14, "w")}${sep("stump", "🪵 Stump-only visits", "started within 4 weeks", 28, "w")}</div>
+</div>`;
+}
+
 /* ---------- ALL JOBS (Planning): the Visit Export sheet, without the hand work ---------- */
 const ZC = ["#9fd8ff", "#b8f5d0", "#ffe08a", "#ffc0a8", "#d8c4ff", "#a8f0e8", "#ffd1e8", "#d6f29a", "#ffcf87", "#c5d4ff", "#e8e1c8", "#bde3c9", "#f4c2c2", "#c9e7f7", "#efd5a5", "#d9d9f2", "#cdeec0"];
 const zoneColor = (z) => (/^\d+$/.test(z) ? ZC[(+z - 1) % ZC.length] : "#e2e2e2");
@@ -1175,7 +1280,7 @@ function checkPane() {
 }
 
 /* ---------- wiring ---------- */
-const SCR = ["find", "purg", "wait", "stump", "plan"], SUB = ["cap", "prio", "stumps", "zones", "jobs", "check"];
+const SCR = ["find", "purg", "wait", "stump", "plan", "perf"], SUB = ["cap", "prio", "stumps", "zones", "jobs", "check"];
 let scr = "find", tab = "cap";
 function readHash() { const h = (location.hash || "").slice(1); const [a, b] = h.split("-"); if (SCR.includes(a)) scr = a; if (a === "plan" && SUB.includes(b)) tab = b; }
 readHash();
@@ -1198,7 +1303,7 @@ function render(keepFocus) {
   document.querySelectorAll("#screens button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.scr === scr));
   const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart, y = window.scrollY;
   const el = document.getElementById("screen");
-  el.innerHTML = (scr === "find" ? findScreen() : scr === "purg" ? purgScreen() : scr === "wait" ? waitScreen(Fc) : scr === "stump" ? stumpScreen() : planScreen(Fc)) + suModal() + purgModal() + noTagModal() + delayModal();
+  el.innerHTML = (scr === "find" ? findScreen() : scr === "purg" ? purgScreen() : scr === "wait" ? waitScreen(Fc) : scr === "stump" ? stumpScreen() : scr === "perf" ? perfScreen() : planScreen(Fc)) + suModal() + purgModal() + noTagModal() + delayModal();
   document.getElementById("nPurg").textContent = M.jobs.filter((j) => shown(j) && inPurg(j)).length;
   if (scr === "plan") renderHero(Fc);
   if (scr === "find") { bindMap(); const mb = document.getElementById("moreRows"); if (mb && "IntersectionObserver" in window) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); SHOWN += 80; render(true); } }, { rootMargin: "600px" }); io.observe(mb); } }
@@ -1245,6 +1350,7 @@ pane.addEventListener("change", (e) => {
 pane.addEventListener("click", (e) => {
   const rowEl = e.target.closest("[data-row]"); if (rowEl && !e.target.closest("input,button,a,textarea,select,form")) { FW.open = FW.open === rowEl.dataset.row ? "" : rowEl.dataset.row; return render(true); }
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
+  if (d.prange) { PERF_RANGE = d.prange; try { localStorage.setItem("gtc-perf-range", PERF_RANGE); } catch {} return render(true); }
   if (d.t) { go("plan", d.t); return; }
   if (t.id === "moreRows") { SHOWN += 80; return render(true); }
   if (d.zoom != null) return zoomMap(+d.zoom);
@@ -1364,6 +1470,30 @@ function fromVisitCsv(rows, h, base, name) {
   const keepBy = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => now.has(k)));
   return { ...base, jobs, so: { ...(base.so || {}), ...so }, sched, stumps: keepBy(base.stumps), notes: base.notes || {}, asOf: today, file: name, checks: [], src: "csv" };
 }
+/* PERFORMANCE HISTORY — every row of a Visit export (open AND completed), in the same shape the old Backlog tab kept
+   (so its Nov 25 – Dec 4 history carries straight over): sold day, promise, start, completion. Sent to the server on upload. */
+function historyFromVisitCsv(rows, h) {
+  const g = (r, l) => { const c = h.col(l); return c == null ? null : r[c]; };
+  const out = {};
+  for (let i = h.at + 1; i < rows.length; i++) {
+    const r = rows[i] || []; const id = refv(g(r, "Ref #")); if (!id || !/^\d/.test(id)) continue;
+    const sold = soDate(g(r, "Converted to Active")); if (!sold) continue;
+    const stage = strv(g(r, "Current Stage")), start = soDate(g(r, "Start")), stop = soDate(g(r, "Stop"));
+    const done = soDate(g(r, "Completion Date")) || (/complet|approv|invoic|paid/i.test(stage) ? (stop || start) : null);
+    const tags = [...new Set(strv(g(r, "Tags")).split(",").map(normTag).filter(Boolean))];
+    const bk = g(r, "Backlog");
+    out[id] = {
+      name: [strv(g(r, "Client First")), strv(g(r, "Client Last")) || strv(g(r, "Client Company"))].filter(Boolean).join(" "),
+      town: strv(g(r, "Job City")) || (strv(g(r, "Job Location")).split(",")[1] || "").trim(),
+      activeAt: iso(sold), start: start ? iso(start) : "", done: done ? iso(done) : "",
+      promised: bk == null || bk === "" ? null : /winter/i.test(String(bk)) ? 99 : numv(bk),
+      rep: strv(g(r, "Sales Rep(s)")) || strv(g(r, "Sales Rep")), hrs: numv(g(r, "Estimated Hours")) ?? numv(g(r, "Remaining Hours")) ?? 0,
+      stumps: tags.some((t) => /^07 STUMP/.test(t)), seasonal: tags.some((t) => /^08 /.test(t)),
+      tags: tags.filter((t) => /^0[237] |SEED|SOIL/.test(t)).slice(0, 12), stage: stage.slice(0, 30),
+    };
+  }
+  return out;
+}
 const stripHtml = (x) => strv(x).replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\n{2,}/g, "\n").trim();
 /* STUMP WORK = three categories, always kept apart from the tree work and from each other (owner, Dec 3):
    STUMP GRINDING · STUMP DEBRIS REMOVAL · SOIL & SEED INSTALLATION. Labor lines carry HOURS; service lines carry
@@ -1453,6 +1583,7 @@ async function load(list) {
       if (!m.jobs.some((j) => /\d/.test(String(j.wk)))) out.push("This export has no Backlog (promise) column — promise warnings need it.");
       if (!saved && !before && !files.some((x) => /\.xls/i.test(x.name))) out.push("Capacity, priority work and the zip → zone list come from the GTC Backlog workbook — drop it once and they're remembered here.");
       const noZone = m.jobs.filter((j) => !(m.zones || {})[j.zip] && !builtinZones[j.zip]).length; if (noZone) out.push(`${noZone} visits have a zip that isn't on the zone list (Planning → Zones).`);
+      VISIT_HIST = historyFromVisitCsv(visit.rows, isVisit(visit));
       m.checks = [["info", "Loaded from SingleOps exports", `Capacity, priority work and time off are the ones saved from the last workbook upload${m.planFrom ? ` (${m.planFrom})` : ""}. Upload the workbook again whenever you want to refresh them — it won't touch the job list.`]];
     }
     for (const c of csvs) {
@@ -1463,6 +1594,11 @@ async function load(list) {
       m = target; out.push(`${c.f.name}: line items — stump work (grinding / debris removal / soil & seed) for ${r.visits} visits${r.notes ? `, SingleOps notes for ${r.notes}` : ""}.`);
     }
     if (!m) throw new Error("Nothing to import — choose the SingleOps Visit export (.csv), a line-item report, or the GTC Backlog workbook.");
+    if (VISIT_HIST) {   // Performance tab: merge this export's visits (open AND completed) into the shared history
+      const vh = VISIT_HIST; VISIT_HIST = null; const nDone = Object.values(vh).filter((x) => x.done).length;
+      try { const r = await API("planner/history", { method: "POST", body: JSON.stringify({ visits: vh }) }); PERF = null; out.push(`Performance: ${Object.keys(vh).length} visits read (${nDone} completed) — ${r.count} on file in all.${nDone < 10 ? " For performance numbers, export the Visit report with ALL stages (Active AND Completed)." : ""}`); }
+      catch (e) { out.push(`Performance history NOT saved (${e.message}).`); }
+    }
     M = m; isSample = false; render(); showMsg([...out, "Saving for everyone…"]);
     try { const r = await API("planner/model", { method: "PUT", body: JSON.stringify(rawModel(M)) }); MODEL_AT = r.at; M.file = `${String(M.file).split(" · uploaded")[0]} · uploaded ${md(new Date(r.at))} by ${r.by}`; showMsg([...out, "Saved — everyone using the Schedule now sees this backlog."]); render(true); }
     catch (e) { showMsg([...out, `NOT saved to the server (${e.message}) — only this screen has it. Try the upload again.`], true); }
