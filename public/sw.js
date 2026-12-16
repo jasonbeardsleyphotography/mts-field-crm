@@ -1,3 +1,4 @@
+// v169: Dispatch Schedule — real street map with jobs at their addresses, and the Performance tab (starts vs the promised range).
 // v168: Audit fixes (upload list, storage read errors, closing a card, lighter saves), crew-link fixes, and the line-item builder: I/R/O switch, one-tap add from search, compact rows.
 // v167: Field card save: marked-up photos no longer send their full-size original to Drive; the sync banner shows the real error message and save size.
 // v166: Field card: multiple copies of a template; GTC tags; numbering per proposal; sync never loses a template or items; the "pending sync" banner and the SAVING light now say why and can retry.
@@ -211,7 +212,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v168";
+const CACHE = "mts-field-v169";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {
