@@ -12,6 +12,8 @@ import GEO from "./geo.json";
    Booking"). Built in, so zones never depend on the workbook: it wins over an uploaded Zones sheet, and hand edits in
    Planning → Zones (edits.zones) win over it. zones.json = { zip: [town, rep, zone] }. */
 import ZIP_LIST from "./zones.json";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 const builtinZones = Object.fromEntries(Object.entries(ZIP_LIST).map(([z, [town, rep, zone]]) => [z, { town, rep, zone }]));
 
 const API = (p, opt = {}) => fetch(`/api/dispatch/${p}`, { credentials: "same-origin", ...opt, headers: { "Content-Type": "application/json", ...(opt.headers || {}) } })
@@ -520,65 +522,118 @@ function rankAges(jobs) {
 }
 const ageLabel = (d) => (d < 60 ? `${Math.round(d)} d` : d < 365 ? `${Math.round(d / 30.4)} mo` : `${(d / 365).toFixed(1)} yr`);
 
-/* ================= MAP — county outlines + zip-code points (no map tiles inside this sandbox) ================= */
-const LAT0 = 43.1, KX = 111.32 * Math.cos(LAT0 * Math.PI / 180), KY = 110.57;
-const P = ([lon, lat]) => [(lon + 77.6) * KX, -(lat - LAT0) * KY];
-const countyPaths = GEO.counties.map((c) => ({ n: c.n, d: c.p.map((ring) => "M" + ring.map((pt) => P(pt).map((v) => v.toFixed(2)).join(",")).join("L") + "Z").join(""), c: (() => { const all = c.p.flat().map(P); return [all.reduce((t, p) => t + p[0], 0) / all.length, all.reduce((t, p) => t + p[1], 0) / all.length]; })() }));
+/* ================= MAP (owner, Dec 16: "fix my map") =================
+   Was a hand-drawn outline map: county lines, no streets, every job at its ZIP CODE's centre plus a random nudge — so jobs
+   sat up to a few km from where they really are and most of a town's jobs piled onto one spot. Now: a real street map
+   (Leaflet + Esri World Street Map tiles, no key) with every job at its ACTUAL ADDRESS. Addresses are looked up by the
+   server (POST /api/dispatch/geocode = US Census geocoder, cached on the server by address, shared with everyone) in small
+   batches in the background, and remembered on this device (`gtc-geo-v1`). A job whose address can't be found yet is drawn
+   at its zip code's centre, faded with a dashed edge ("approx." in the legend). The map element is made ONCE and moved into
+   each new render (the page re-draws its HTML often), so the view, tiles and zoom survive re-draws. MV = null means
+   "fit the map to the listed jobs on the next draw" (filters set it); panning / zooming by hand keeps the view. */
+const GEOC_KEY = "gtc-geo-v1";
+const SHOP_ADDR = "400 Western Dr, Rochester, NY 14623";
+const SHOP_FALLBACK = [43.1149, -77.6468];
+let GEOC = (() => { try { return JSON.parse(localStorage.getItem(GEOC_KEY) || "{}") || {}; } catch { return {}; } })();
+const addrKey = (a) => String(a || "").replace(/,\s*USA$/i, "").trim().toLowerCase();
+const saveGeoc = () => { try { localStorage.setItem(GEOC_KEY, JSON.stringify(GEOC)); } catch { /* full: it is only a cache */ } };
+const NOT_FOUND_RETRY = 30 * 864e5;                 // an address the geocoder could not place is asked again after 30 days
+const geocKnown = (a) => { const v = GEOC[addrKey(a)]; return v !== undefined && !(v && v.miss && Date.now() - v.miss > NOT_FOUND_RETRY); };
 const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; };
-function jobXY(j) {
+function pointOf(j) {
+  const g = GEOC[addrKey(j.loc)];
+  if (g && isFinite(g.lat)) return { lat: g.lat, lng: g.lng, approx: false };
   const z = GEO.zips[j.zip]; if (!z) return null;
-  const [x, y] = P(z), a = hash(j.ref) * Math.PI * 2, r = 0.4 + hash(j.ref + "r") * 1.6;
-  return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+  const a = hash(j.ref) * Math.PI * 2, r = 0.004 + hash(j.ref + "r") * 0.01;        // small nudge so a zip's jobs don't stack exactly
+  return { lat: z[1] + Math.sin(a) * r, lng: z[0] + Math.cos(a) * r * 1.4, approx: true };
 }
-const LAKE = P([-77.45, 43.36]);
-const SHOP_XY = P(GEO.zips["14623"] || [-77.64, 43.08]);
-let MV = null;               // the map's current view {x,y,w,h}; null = fit to the jobs
-function fitView(pts) {
-  if (!pts.length) return { x: -40, y: -40, w: 80, h: 60 };
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), pad = 4;
-  let x0 = Math.min(...xs, SHOP_XY[0]) - pad, x1 = Math.max(...xs, SHOP_XY[0]) + pad, y0 = Math.min(...ys, SHOP_XY[1]) - pad, y1 = Math.max(...ys, SHOP_XY[1]) + pad;
-  const w = x1 - x0, h = y1 - y0, want = 0.78;      // box aspect (h / w)
-  if (h / w < want) { const nh = w * want; y0 -= (nh - h) / 2; return { x: x0, y: y0, w, h: nh }; }
-  const nw = h / want; x0 -= (nw - w) / 2; return { x: x0, y: y0, w: nw, h };
+let geocBusy = false, geocStop = false;
+async function geocodeMissing(list) {
+  if (geocBusy || geocStop || isSample) return;
+  const want = [];
+  if (!geocKnown(SHOP_ADDR)) want.push({ id: "__shop", addr: SHOP_ADDR });
+  const seen = new Set();
+  for (const j of list) { const k = addrKey(j.loc); if (!k || seen.has(k) || geocKnown(j.loc)) continue; seen.add(k); want.push({ id: j.ref, addr: j.loc }); }
+  if (!want.length) return;
+  geocBusy = true;
+  try {
+    for (let i = 0; i < want.length; i += 40) {                 // small batches: one server call stays well inside its time limit
+      const chunk = want.slice(i, i + 40);
+      let r;
+      try { r = await API("geocode", { method: "POST", body: JSON.stringify({ items: chunk }) }); }
+      catch { geocStop = true; break; }                          // not allowed / offline: keep the zip-code points this session
+      const pts = r.points || {};
+      chunk.forEach((it) => { const v = pts[it.id]; if (v && isFinite(v.lat)) GEOC[addrKey(it.addr)] = { lat: +v.lat, lng: +v.lng }; else if (!r.failed) GEOC[addrKey(it.addr)] = { miss: Date.now() }; });
+      saveGeoc();
+      drawMarkers();                                             // move the found jobs to their real spot at once
+      if (r.failed) { geocStop = true; break; }                  // the Census service is down: try again next visit
+    }
+  } finally { geocBusy = false; }
+  if (scr === "find") render(true);                              // refresh the legend's "approx." count
+}
+let LM = null;              // { map, el, layer, shop }
+let MV = null;              // null = fit to the jobs on the next draw
+let MAPLIST = [], MAPSEL = "";
+function ensureMap() {
+  if (LM) return LM;
+  const el = document.createElement("div"); el.id = "map";
+  const map = L.map(el, { zoomControl: false, preferCanvas: true, minZoom: 7, maxZoom: 19, worldCopyJump: false });
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, attribution: "Map &copy; Esri, HERE, Garmin, OpenStreetMap contributors",
+  }).addTo(map);
+  map.setView([43.13, -77.55], 10);
+  const layer = L.layerGroup().addTo(map);
+  const shop = L.marker(SHOP_FALLBACK, { icon: L.divIcon({ className: "shopstar", html: "★", iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, zIndexOffset: 1000 })
+    .bindTooltip("Shop · 400 Western Dr", { direction: "top" }).addTo(map);
+  LM = { map, el, layer, shop };
+  return LM;
+}
+function drawMarkers() {
+  if (!LM) return;
+  const { layer, shop } = LM; layer.clearLayers();
+  const sp = GEOC[addrKey(SHOP_ADDR)]; if (sp && isFinite(sp.lat)) shop.setLatLng([sp.lat, sp.lng]);
+  const rows = MAPLIST.map((j) => [j, pointOf(j)]).filter(([, p]) => p).sort((a, b) => (a[0].ref === MAPSEL) - (b[0].ref === MAPSEL));
+  for (const [j, p] of rows) {
+    const sel = j.ref === MAPSEL;
+    L.circleMarker([p.lat, p.lng], {
+      radius: 5 + Math.min(7, Math.sqrt(hoursOf(j)) * 1.1), fillColor: jobColor(j), fillOpacity: p.approx ? 0.55 : 0.92,
+      color: sel ? "#000" : j.delay ? "#2979FF" : "#fff", weight: sel ? 3 : j.delay ? 2.5 : 1.5, dashArray: p.approx && !sel ? "3 3" : null,
+    }).bindTooltip(mapTip(j) + (p.approx ? `<div class="mute">Placed by zip code — address not found yet</div>` : ""), { direction: "top", offset: [0, -6], className: "ltip" })
+      .on("click", () => openDot(j.ref)).addTo(layer);
+  }
+  return rows;
+}
+function fitMap() {
+  if (!LM) return;
+  const pts = MAPLIST.map(pointOf).filter(Boolean).map((p) => [p.lat, p.lng]);
+  if (!pts.length) { LM.map.setView([43.13, -77.55], 10); return; }
+  LM.map.fitBounds(L.latLngBounds([...pts, LM.shop.getLatLng()]).pad(0.06), { maxZoom: 15, animate: false });
 }
 function mapHtml(list, sel) {
-  const pts = list.map((j) => [j, jobXY(j)]).filter(([, p]) => p), miss = list.length - pts.length;
-  const v = MV || fitView(pts.map(([, p]) => p)), u = v.w / 100;   // u = 1% of the view width
-  const towns = new Map(); pts.forEach(([j]) => { const z = GEO.zips[j.zip]; if (!z) return; const t = towns.get(z[2]) || { n: 0, x: 0, y: 0 }; const p = P(z); t.n++; t.x += p[0]; t.y += p[1]; towns.set(z[2], t); });
-  const lab = [...towns].filter(([, t]) => t.n >= 3).map(([n, t]) => `<text x="${(t.x / t.n).toFixed(2)}" y="${(t.y / t.n - u * 2.2).toFixed(2)}" font-size="${(u * 2.1).toFixed(2)}" class="tl">${esc(n)}</text>`).join("");
-  const dots = pts.sort((a, b) => (a[0].ref === sel) - (b[0].ref === sel)).map(([j, p]) => { const r = u * (0.75 + Math.min(1.4, Math.sqrt(hoursOf(j)) / 5)); return `<circle cx="${p[0].toFixed(2)}" cy="${p[1].toFixed(2)}" r="${r.toFixed(2)}" fill="${jobColor(j)}" class="jd${j.ref === sel ? " sel" : ""}${j.delay ? " cd" : ""}" data-dot="${esc(j.ref)}" stroke-width="${(u * (j.ref === sel ? 0.5 : 0.18)).toFixed(2)}"></circle>`; }).join("");
+  MAPLIST = list; MAPSEL = sel || "";
+  const approx = list.filter((j) => { const p = pointOf(j); return p && p.approx; }).length;
+  const miss = list.filter((j) => !pointOf(j)).length;
   const ages = list.filter((j) => j.ageT != null).map((j) => j.days).sort((a, b) => a - b);
-  const legend = ages.length ? `<div class="lg"><span>${ageLabel(ages[0])}</span><i class="grad"></i><span>${ageLabel(ages[ages.length - 1])}</span>${Object.entries(SPECIAL).filter(([k]) => list.some((j) => j.status === k)).map(([, [c, l]]) => `<span class="lk"><i style="background:${c}"></i>${l}</span>`).join("")}${miss ? `<span class="mute">${miss} not on map</span>` : ""}</div>` : "";
-  return `<div class="mapbox"><svg id="map" viewBox="${v.x} ${v.y} ${v.w} ${v.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of the jobs">
-    <rect x="-400" y="-400" width="800" height="800" class="water"/>
-    ${countyPaths.map((c) => `<path d="${c.d}" class="cty"/>`).join("")}
-    ${countyPaths.map((c) => `<text x="${c.c[0].toFixed(1)}" y="${c.c[1].toFixed(1)}" font-size="${(u * 3).toFixed(2)}" class="cl">${esc(c.n)}</text>`).join("")}
-    <text x="${LAKE[0].toFixed(1)}" y="${LAKE[1].toFixed(1)}" font-size="${(u * 3).toFixed(2)}" class="cl">Lake Ontario</text>
-    ${lab}${dots}
-    <text x="${SHOP_XY[0]}" y="${SHOP_XY[1]}" font-size="${(u * 4.2).toFixed(2)}" class="shop" text-anchor="middle" dominant-baseline="central">★<title>Shop · 400 Western Dr</title></text>
-  </svg><div class="mtip" id="mtip" hidden></div><div class="mapbtn"><button data-zoom="1" aria-label="Zoom in" title="Zoom in (or scroll / double-click the map)">+</button><button data-zoom="-1" aria-label="Zoom out" title="Zoom out">−</button><button data-zoom="0" aria-label="Fit" title="Fit all the listed jobs">⤢</button></div>${legend}</div>`;
+  const legend = `<div class="lg">${ages.length ? `<span>${ageLabel(ages[0])}</span><i class="grad"></i><span>${ageLabel(ages[ages.length - 1])}</span>` : ""}${Object.entries(SPECIAL).filter(([k]) => list.some((j) => j.status === k)).map(([, [c, l]]) => `<span class="lk"><i style="background:${c}"></i>${l}</span>`).join("")}${approx ? `<span class="mute" title="Their address hasn't been found yet — drawn at the middle of their zip code (faded, dashed edge)">${approx} approx.${geocBusy ? " · finding addresses…" : ""}</span>` : ""}${miss ? `<span class="mute">${miss} not on map</span>` : ""}</div>`;
+  return `<div class="mapbox"><div id="mapSlot"></div><div class="mapbtn"><button data-zoom="1" aria-label="Zoom in" title="Zoom in (or scroll / double-click the map)">+</button><button data-zoom="-1" aria-label="Zoom out" title="Zoom out">−</button><button data-zoom="0" aria-label="Fit" title="Fit all the listed jobs">⤢</button></div>${legend}</div>`;
 }
 function bindMap() {
-  const svg = document.getElementById("map"); if (!svg) return;
-  const vb = () => svg.viewBox.baseVal; let drag = null;
-  svg.addEventListener("pointerdown", (e) => { if (e.target.dataset.dot) return; drag = { x: e.clientX, y: e.clientY, v: { x: vb().x, y: vb().y, w: vb().width, h: vb().height } }; svg.setPointerCapture(e.pointerId); });
-  svg.addEventListener("pointermove", (e) => { if (!drag) return; const k = drag.v.w / svg.clientWidth; MV = { ...drag.v, x: drag.v.x - (e.clientX - drag.x) * k, y: drag.v.y - (e.clientY - drag.y) * k }; svg.setAttribute("viewBox", `${MV.x} ${MV.y} ${MV.w} ${MV.h}`); });
-  svg.addEventListener("pointerup", () => { if (drag && MV) render(true); drag = null; });
-  svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(e.deltaY < 0 ? 1 : -1, e); }, { passive: false });
-  svg.addEventListener("dblclick", (e) => { e.preventDefault(); zoomMap(e.shiftKey ? -1 : 1, e); });
-  const tip = document.getElementById("mtip"), box = svg.parentElement;
-  svg.addEventListener("pointerover", (e) => { const r = e.target.dataset && e.target.dataset.dot; if (!r || drag) return; const j = M.jobs.find((x) => x.ref === r); if (!j) return; tip.innerHTML = mapTip(j); tip.hidden = false; });
-  svg.addEventListener("pointermove", (e) => { if (tip.hidden) return; const b = box.getBoundingClientRect(); const x = e.clientX - b.left, y = e.clientY - b.top; tip.style.left = Math.min(x + 14, b.width - tip.offsetWidth - 6) + "px"; tip.style.top = (y + 16 + tip.offsetHeight > b.height ? y - tip.offsetHeight - 10 : y + 16) + "px"; });
-  svg.addEventListener("pointerout", (e) => { if (e.target.dataset && e.target.dataset.dot) tip.hidden = true; });
+  const slot = document.getElementById("mapSlot"); if (!slot) return;
+  const { map, el } = ensureMap();
+  slot.replaceWith(el);
+  map.invalidateSize(false);
+  drawMarkers();
+  if (MV === null) { fitMap(); MV = "fit"; }
+  geocodeMissing(MAPLIST);
 }
-function zoomMap(dir, e) {
-  const svg = document.getElementById("map"); if (!svg) return;
-  const b = svg.viewBox.baseVal, v = { x: b.x, y: b.y, w: b.width, h: b.height };
-  if (dir === 0) { MV = null; return render(true); }
-  const f = dir > 0 ? 0.7 : 1 / 0.7, r = svg.getBoundingClientRect();
-  const fx = e && e.clientX ? (e.clientX - r.left) / r.width : 0.5, fy = e && e.clientY ? (e.clientY - r.top) / r.height : 0.5;
-  MV = { w: v.w * f, h: v.h * f, x: v.x + v.w * fx * (1 - f), y: v.y + v.h * fy * (1 - f) };
-  render(true);
+function zoomMap(dir) {
+  if (!LM) return;
+  if (dir === 0) { MV = null; fitMap(); MV = "fit"; return; }
+  if (dir > 0) LM.map.zoomIn(); else LM.map.zoomOut();
+}
+function openDot(ref) {
+  FW.open = FW.open === ref ? "" : ref; render(true);
+  const row = document.querySelector(`[data-row="${CSS.escape(FW.open)}"]`); if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
 /* ================= SCREEN 1 · FIND WORK ================= */
@@ -1188,7 +1243,6 @@ pane.addEventListener("change", (e) => {
   if (t.id === "rate") { edits.rate = +t.value || 0; saveEdits(); return render(true); }
 });
 pane.addEventListener("click", (e) => {
-  const dotEl = e.target.closest("[data-dot]"); if (dotEl) { FW.open = FW.open === dotEl.dataset.dot ? "" : dotEl.dataset.dot; render(true); const row = document.querySelector(`[data-row="${CSS.escape(FW.open)}"]`); if (row) row.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
   const rowEl = e.target.closest("[data-row]"); if (rowEl && !e.target.closest("input,button,a,textarea,select,form")) { FW.open = FW.open === rowEl.dataset.row ? "" : rowEl.dataset.row; return render(true); }
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
   if (d.t) { go("plan", d.t); return; }
@@ -1458,4 +1512,4 @@ async function poll() {
   } catch {}
 }
 boot();
-window.__planner = { load, get M() { return M; }, forecast: () => forecast(M), get edits() { return edits; } };
+window.__planner = { load, get M() { return M; }, get map() { return LM && LM.map; }, forecast: () => forecast(M), get edits() { return edits; } };

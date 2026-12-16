@@ -355,6 +355,15 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     upload clears the hand edits edits.cap / fix / off / share / prio (they'd hide the new numbers; `off`/`fix` are keyed by people
     ROW, which a new people list can shift) and says so. TIME OFF FROM SINGLEOPS: NOT BUILT — no sample yet (the Visit / Line item
     exports and the workbook have no time-off data); asked the owner for the SingleOps export that lists it.
+  - DEC 16 (v169): SCHEDULE MAP REBUILT (owner: "fix my map — still running into issues"). The Find work map was a hand-drawn SVG (county
+    outlines, no streets, every job at its ZIP CENTRE + a random nudge — jobs sat km off and a town's jobs piled together). Now Leaflet +
+    Esri World Street Map tiles (no key) with each job at its REAL ADDRESS: POST /api/dispatch/geocode (Census, server cache "geo") in
+    batches of 40 in the background, remembered per device (`gtc-geo-v1`; misses retried after 30 days); not found = drawn at the zip
+    centre, faded + dashed ("n approx." in the legend). The map element is created ONCE (`ensureMap`) and moved into each re-render
+    (`#mapSlot` → bindMap), so view/tiles survive the page's frequent re-draws; MV = null → fit to the listed jobs on the next draw
+    (filters set it), hand pan/zoom is kept. Canvas markers (preferCanvas), hover tooltip = mapTip, click = openDot. Shop ★ geocoded
+    from "400 Western Dr, Rochester, NY 14623". Test: `$SP/smap.cjs` (fake API + geocoder). NOTE: check-undef.mjs mis-reads a bare
+    `import "x.css";` placed BEFORE another import (it reported ZIP_LIST undeclared) — keep side-effect imports after the named ones.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.

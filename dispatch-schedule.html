@@ -227,7 +227,11 @@ tr.winter td:first-child{box-shadow:inset 3px 0 0 #4aa3ff}
 .almost{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.almost summary{cursor:pointer;font-weight:600}
 .fwmap{position:sticky;top:6px}
 .mapbox{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--water)}
-#map{display:block;width:100%;height:min(calc(100vh - 140px),720px);touch-action:none;cursor:grab}
+#map{display:block;width:100%;height:min(calc(100vh - 140px),720px);background:#e9eef2;z-index:0}
+.mapbox .mapbtn{z-index:500}
+.shopstar{color:#111;font-size:24px;line-height:26px;text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+.leaflet-tooltip.ltip{max-width:280px;white-space:normal;font:12.5px Inter,sans-serif;padding:7px 9px;border-radius:8px}
+.leaflet-tooltip.ltip .tt-n{font-weight:700}
 #map .water{fill:var(--water)}
 #map .cty{fill:var(--land);stroke:light-dark(#c9ccd0,#34383c);stroke-width:.25}
 #map .cl{fill:light-dark(#a5aab0,#5a6066);font-family:Inter,sans-serif;font-weight:600;text-anchor:middle}
