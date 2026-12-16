@@ -1067,7 +1067,7 @@ function perfTable(title, keyLabel, groups) {
 function perfScreen() {
   if (PERF === null) {
     PERF = "loading";
-    API("planner/history").then((r) => { PERF = r || { visits: {} }; if (scr === "perf") render(true); }).catch((e) => { PERF = { error: e.message, visits: {} }; if (scr === "perf") render(true); });
+    API("planner/history").then((r) => { PERF = r || { visits: {} }; render(true); }).catch((e) => { PERF = { error: e.message, visits: {} }; render(true); });
   }
   if (PERF === "loading") return `<div class="empty">Loading the performance history…</div>`;
   const visits = PERF.visits || {};
@@ -1119,6 +1119,67 @@ function perfScreen() {
   ${pastNow.length ? `<h3>Not started and already past the range (${pastNow.length})</h3><div class="scroll"><table><thead><tr><th>Job</th><th>Client</th><th>Sold</th><th class="r">Promised</th><th class="r">Waiting</th><th class="r">Past by</th></tr></thead><tbody>${pastNow.slice(0, 40).map((r) => `<tr><td>#${esc(r.ref)}</td><td><b>${esc(r.name)}</b> <span class="mute">${esc(r.town || "")}</span></td><td>${md2(r.sold)}</td><td class="r">${r.p}–${r.p + 2} wk</td><td class="r">${f1x(r.wks)} wk</td><td class="r" style="color:#a36a00"><b>+${f1x(r.over)} wk</b></td></tr>`).join("")}</tbody></table></div><p class="note">From the last upload: a visit started or finished since then shows here until the next upload.</p>` : ""}
   <h3>Measured on their own</h3>
   <div class="kpis">${sep("emergency", "🚨 Emergencies", "done within 5 days", 5, "d")}${sep("priority", "⭐ Priority", "done within 2 weeks", 14, "w")}${sep("stump", "🪵 Stump-only visits", "started within 4 weeks", 28, "w")}</div>
+</div>`;
+}
+
+/* ================= SCREEN · PRIORITY HOURS (owner, Dec 16) =================
+   Every visit tagged 07 **EMERGENCY** or 07 **PRIORITY** in the performance history (planner/history — every Visit export
+   uploaded, open AND completed): a monthly chart of their hours for the last 12 months (by the month the job was SOLD, or the
+   month the work was DONE — switch), and the average job by LEAD SOURCE. Hours = the visit's Estimated Hours (OSH, shown in
+   the OSH / SH unit). Lead source = the Visit export's "Lead Source" column (also read: Source / Referral Source / Job Source /
+   Client Source / Marketing Source) — only visits uploaded after Dec 16 carry it; the rest show as "Not in the export". */
+let URG_BY = (() => { try { return localStorage.getItem("gtc-urg-by") || "sold"; } catch { return "sold"; } })();
+const urgKind = (h) => { const t = (h.tags || []).join(" "); return /EMERGENCY/i.test(t) ? "emergency" : /PRIORITY/i.test(t) ? "priority" : null; };
+function urgentScreen() {
+  if (PERF === null) {
+    PERF = "loading";
+    API("planner/history").then((r) => { PERF = r || { visits: {} }; render(true); }).catch((e) => { PERF = { error: e.message, visits: {} }; render(true); });
+  }
+  if (PERF === "loading") return `<div class="empty">Loading…</div>`;
+  const visits = PERF.visits || {};
+  const all = Object.entries(visits).map(([ref, h]) => ({ ref, ...h, kind: urgKind(h) })).filter((r) => r.kind);
+  const monthOf = (r) => (URG_BY === "done" ? r.done || "" : r.activeAt || "").slice(0, 7);
+  const months = []; for (let i = 11; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); months.push(iso(d).slice(0, 7)); }
+  const inYear = all.filter((r) => months.includes(monthOf(r)));
+  const per = months.map((m) => { const l = inYear.filter((r) => monthOf(r) === m); const e = l.filter((r) => r.kind === "emergency"), p = l.filter((r) => r.kind === "priority");
+    return { m, n: l.length, eH: e.reduce((t, r) => t + (r.hrs || 0), 0), pH: p.reduce((t, r) => t + (r.hrs || 0), 0), eN: e.length, pN: p.length }; });
+  const totH = per.reduce((t, x) => t + x.eH + x.pH, 0), totN = inYear.length;
+  const mLabel = (m) => new Date(m + "-15T12:00:00").toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+  // chart: stacked bars, emergency (red) under priority (pink)
+  const W = 760, Hh = 240, L = 44, B = 26, T = 12, gw = (W - L - 6) / 12, max = Math.max(1, ...per.map((x) => inU(x.eH + x.pH)));
+  const step = max > 400 ? 100 : max > 160 ? 50 : max > 60 ? 20 : max > 25 ? 10 : 5, top = Math.ceil(max / step) * step;
+  const y = (v) => T + (Hh - T - B) * (1 - v / top);
+  let svg = ""; for (let v = 0; v <= top; v += step) svg += `<line x1="${L}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e7ec"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b7480">${v}</text>`;
+  per.forEach((x, i) => { const bx = L + i * gw + gw * 0.18, bw = gw * 0.64, e = inU(x.eH), p = inU(x.pH);
+    if (e > 0) svg += `<rect x="${bx}" y="${y(e)}" width="${bw}" height="${y(0) - y(e)}" fill="#E53935" rx="2"><title>${mLabel(x.m)} · Emergency: ${x.eN} job${x.eN === 1 ? "" : "s"}, ${H(x.eH)}</title></rect>`;
+    if (p > 0) svg += `<rect x="${bx}" y="${y(e + p)}" width="${bw}" height="${y(e) - y(e + p)}" fill="#E040C8" rx="2"><title>${mLabel(x.m)} · Priority: ${x.pN} job${x.pN === 1 ? "" : "s"}, ${H(x.pH)}</title></rect>`;
+    if (e + p > 0) svg += `<text x="${bx + bw / 2}" y="${y(e + p) - 4}" text-anchor="middle" font-size="10.5" fill="#333">${Math.round(e + p)}</text>`;
+    svg += `<text x="${L + i * gw + gw / 2}" y="${Hh - 8}" text-anchor="middle" font-size="11" fill="#6b7480">${mLabel(x.m)}</text>`; });
+  // lead source (over the same 12 months)
+  const bySrc = Object.entries(inYear.reduce((m, r) => { const k = r.src || "Not in the export"; (m[k] = m[k] || []).push(r); return m; }, {}))
+    .map(([k, l]) => ({ k, n: l.length, h: l.reduce((t, r) => t + (r.hrs || 0), 0), $: l.reduce((t, r) => t + (r.price || 0), 0), $n: l.filter((r) => r.price).length, e: l.filter((r) => r.kind === "emergency").length }))
+    .sort((a, b) => (a.k === "Not in the export") - (b.k === "Not in the export") || b.h - a.h);
+  const noSrc = inYear.filter((r) => !r.src).length;
+  const jobs = inYear.slice().sort((a, b) => monthOf(b).localeCompare(monthOf(a)) || (b.hrs || 0) - (a.hrs || 0));
+  const md2 = (s) => (s ? new Date(s + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" }) : "—");
+  return `<div class="perf">
+  <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="small mute">Month by</span><div class="seg sm"><button data-urgby="sold" aria-pressed="${URG_BY === "sold"}" title="The month the job was sold (Converted to Active)">Sold</button><button data-urgby="done" aria-pressed="${URG_BY === "done"}" title="The month the work was completed">Done</button></div>
+    <span class="mute small">Jobs tagged 07 **EMERGENCY** or 07 **PRIORITY**, last 12 months · ${Object.keys(visits).length} visits on file</span></div>
+  ${PERF.error ? `<div class="warnbox">Couldn't load the history (${esc(PERF.error)}).</div>` : ""}
+  ${Object.values(visits).filter((h) => h.done).length < 20 ? `<div class="warnbox">Only a few completed visits are on file. Upload the SingleOps <b>Visit export with ALL stages</b> (Active and Completed) for the last 12 months — ⬆ Upload reports — so this covers the whole year.</div>` : ""}
+  <div class="kpis">
+    <div class="kpi"><b>${H(totH, 0)}</b><span>emergency + priority hours, last 12 months</span></div>
+    <div class="kpi"><b>${totN}</b><span>jobs · ${inYear.filter((r) => r.kind === "emergency").length} emergency · ${inYear.filter((r) => r.kind === "priority").length} priority</span></div>
+    <div class="kpi"><b>${totN ? H(totH / totN, 1) : "—"}</b><span>average job</span></div>
+    <div class="kpi"><b>${H(totH / 12, 0)}</b><span>average per month</span></div>
+  </div>
+  <h3>Hours by month <span class="pkey" style="display:inline-flex;margin-left:10px"><span><i style="background:#E53935"></i>Emergency</span><span><i style="background:#E040C8"></i>Priority</span></span></h3>
+  <div class="scroll"><svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:${W}px;height:auto;font-family:Inter,sans-serif" role="img" aria-label="Emergency and priority hours by month">${svg}</svg></div>
+  <div class="scroll"><table><thead><tr><th>Month</th><th class="r">Emergency</th><th class="r">Priority</th><th class="r">Jobs</th><th class="r">Hours</th></tr></thead><tbody>${per.slice().reverse().map((x) => `<tr><td>${mLabel(x.m)}</td><td class="r">${x.eN} · ${H(x.eH, 1)}</td><td class="r">${x.pN} · ${H(x.pH, 1)}</td><td class="r">${x.n}</td><td class="r"><b>${H(x.eH + x.pH, 1)}</b></td></tr>`).join("")}</tbody></table></div>
+  <h3>Average job by lead source</h3>
+  ${noSrc ? `<p class="note">${noSrc} of these jobs have no lead source: the Visit exports uploaded so far didn't include a <b>Lead Source</b> column (or the job had none). Add that column to the Visit export in SingleOps and upload it again — every upload fills it in.</p>` : ""}
+  <div class="scroll"><table><thead><tr><th>Lead source</th><th class="r">Jobs</th><th class="r">Emergency</th><th class="r">Avg hours</th><th class="r">Avg price</th><th class="r">Total hours</th></tr></thead><tbody>${bySrc.map((x) => `<tr><td>${esc(x.k)}</td><td class="r">${x.n}</td><td class="r">${x.e}</td><td class="r"><b>${H(x.h / x.n, 1)}</b></td><td class="r">${x.$n ? money(x.$ / x.$n) : "—"}</td><td class="r">${H(x.h, 1)}</td></tr>`).join("") || `<tr><td colspan="6" class="mute">No emergency or priority jobs in the last 12 months on file.</td></tr>`}</tbody></table></div>
+  <details class="almost"><summary>The ${jobs.length} jobs</summary><div class="scroll"><table><thead><tr><th>Job</th><th>Client</th><th>Kind</th><th>Sold</th><th>Done</th><th>Lead source</th><th class="r">Hours</th></tr></thead><tbody>${jobs.map((r) => `<tr><td>#${esc(r.ref)}</td><td><b>${esc(r.name || "")}</b> <span class="mute">${esc(r.town || "")}</span></td><td>${r.kind === "emergency" ? "🚨 Emergency" : "⭐ Priority"}</td><td>${md2(r.activeAt)}</td><td>${md2(r.done)}</td><td>${esc(r.src || "—")}</td><td class="r">${H(r.hrs || 0, 1)}</td></tr>`).join("")}</tbody></table></div></details>
 </div>`;
 }
 
@@ -1294,7 +1355,7 @@ function checkPane() {
 }
 
 /* ---------- wiring ---------- */
-const SCR = ["find", "purg", "wait", "stump", "plan", "perf"], SUB = ["cap", "prio", "stumps", "zones", "jobs", "check"];
+const SCR = ["find", "purg", "wait", "stump", "plan", "perf", "urgent"], SUB = ["cap", "prio", "stumps", "zones", "jobs", "check"];
 let scr = "find", tab = "cap";
 function readHash() { const h = (location.hash || "").slice(1); const [a, b] = h.split("-"); if (SCR.includes(a)) scr = a; if (a === "plan" && SUB.includes(b)) tab = b; }
 readHash();
@@ -1317,7 +1378,7 @@ function render(keepFocus) {
   document.querySelectorAll("#screens button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.scr === scr));
   const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart, y = window.scrollY;
   const el = document.getElementById("screen");
-  el.innerHTML = (scr === "find" ? findScreen() : scr === "purg" ? purgScreen() : scr === "wait" ? waitScreen(Fc) : scr === "stump" ? stumpScreen() : scr === "perf" ? perfScreen() : planScreen(Fc)) + suModal() + purgModal() + noTagModal() + delayModal();
+  el.innerHTML = (scr === "find" ? findScreen() : scr === "purg" ? purgScreen() : scr === "wait" ? waitScreen(Fc) : scr === "stump" ? stumpScreen() : scr === "perf" ? perfScreen() : scr === "urgent" ? urgentScreen() : planScreen(Fc)) + suModal() + purgModal() + noTagModal() + delayModal();
   document.getElementById("nPurg").textContent = M.jobs.filter((j) => shown(j) && inPurg(j)).length;
   if (scr === "plan") renderHero(Fc);
   if (scr === "find") { bindMap(); const mb = document.getElementById("moreRows"); if (mb && "IntersectionObserver" in window) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); SHOWN += 80; render(true); } }, { rootMargin: "600px" }); io.observe(mb); } }
@@ -1368,6 +1429,7 @@ pane.addEventListener("toggle", (e) => {   // remember whether "All other tags" 
 pane.addEventListener("click", (e) => {
   const rowEl = e.target.closest("[data-row]"); if (rowEl && !e.target.closest("input,button,a,textarea,select,form")) { FW.open = FW.open === rowEl.dataset.row ? "" : rowEl.dataset.row; return render(true); }
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
+  if (d.urgby) { URG_BY = d.urgby; try { localStorage.setItem("gtc-urg-by", URG_BY); } catch {} return render(true); }
   if (d.prange) { PERF_RANGE = d.prange; try { localStorage.setItem("gtc-perf-range", PERF_RANGE); } catch {} return render(true); }
   if (d.t) { go("plan", d.t); return; }
   if (t.id === "moreRows") { SHOWN += 80; return render(true); }
@@ -1508,6 +1570,8 @@ function historyFromVisitCsv(rows, h) {
       rep: strv(g(r, "Sales Rep(s)")) || strv(g(r, "Sales Rep")), hrs: numv(g(r, "Estimated Hours")) ?? numv(g(r, "Remaining Hours")) ?? 0,
       stumps: tags.some((t) => /^07 STUMP/.test(t)), seasonal: tags.some((t) => /^08 /.test(t)),
       tags: tags.filter((t) => /^0[237] |SEED|SOIL/.test(t)).slice(0, 12), stage: stage.slice(0, 30),
+      price: numv(g(r, "Total Price")) || 0,
+      src: (strv(g(r, "Lead Source")) || strv(g(r, "Source")) || strv(g(r, "Referral Source")) || strv(g(r, "Job Source")) || strv(g(r, "Client Source")) || strv(g(r, "Marketing Source"))).slice(0, 60),
     };
   }
   return out;

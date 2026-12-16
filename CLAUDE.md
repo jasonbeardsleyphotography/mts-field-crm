@@ -385,6 +385,15 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
   - DEC 16 (v170, BUILT NOT RELEASED): SEASON BUTTONS show HOURS too (owner): each Find work season box = label, job count, then
     "<days> · <hours>" with the hours in light grey (`.sea em`, H() in the OSH/SH unit; sum of hoursOf for jobs carrying that season tag
     in the current list, only when n > 0). Test: `$SP/seas.cjs`.
+  - DEC 16 (v170, BUILT NOT RELEASED): PRIORITY HOURS TAB (owner: "jobs with either priority tag and emergency … by month over the last
+    year … monthly chart of hours … average job by lead source"). Schedule → Priority Hours (`urgentScreen`, hash #urgent). Reads the SAME
+    planner/history as Performance: visits whose tags contain EMERGENCY (red) or PRIORITY (pink); 12 months ending this month, by month
+    SOLD (activeAt) or DONE (switch `gtc-urg-by`); stacked SVG bars + month table; tiles (total hours, jobs, average job, per month).
+    Hours = the visit's Estimated Hours (treated as OSH, shown in the OSH/SH unit). LEAD SOURCE: historyFromVisitCsv now also stores
+    `price` (Total Price) and `src` (first of: Lead Source / Source / Referral Source / Job Source / Client Source / Marketing Source) —
+    column name NOT confirmed against a real SingleOps export (no sample had one); visits without it show "Not in the export" + a
+    note to add the column. Table: jobs, emergencies, avg hours, avg price, total hours per source; fold-away list of the jobs.
+    Test: `$SP/urg.cjs`.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.
