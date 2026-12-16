@@ -1,3 +1,4 @@
+// v170: Schedule — all tags in Include/Exclude, season hours, Priority Hours tab (lead source from the Job export).
 // v169: Dispatch Schedule — real street map with jobs at their addresses, and the Performance tab (starts vs the promised range).
 // v168: Audit fixes (upload list, storage read errors, closing a card, lighter saves), crew-link fixes, and the line-item builder: I/R/O switch, one-tap add from search, compact rows.
 // v167: Field card save: marked-up photos no longer send their full-size original to Drive; the sync banner shows the real error message and save size.
@@ -212,7 +213,7 @@
 // memoization to stop the map "shaking" during sync). Old-version assets are
 // never evicted by stale-while-revalidate alone, so a version bump is the only
 // reliable purge.
-const CACHE = "mts-field-v169";
+const CACHE = "mts-field-v170";
 const PRECACHE = ["/", "/index.html"];
 
 self.addEventListener("install", (e) => {

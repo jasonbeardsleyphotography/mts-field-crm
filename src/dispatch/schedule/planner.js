@@ -1156,10 +1156,10 @@ function urgentScreen() {
     if (e + p > 0) svg += `<text x="${bx + bw / 2}" y="${y(e + p) - 4}" text-anchor="middle" font-size="10.5" fill="#333">${Math.round(e + p)}</text>`;
     svg += `<text x="${L + i * gw + gw / 2}" y="${Hh - 8}" text-anchor="middle" font-size="11" fill="#6b7480">${mLabel(x.m)}</text>`; });
   // lead source (over the same 12 months)
-  const bySrc = Object.entries(inYear.reduce((m, r) => { const k = r.src || "Not in the export"; (m[k] = m[k] || []).push(r); return m; }, {}))
+  const bySrc = Object.entries(inYear.reduce((m, r) => { const k = srcOf(r.ref, r) || "No lead source"; (m[k] = m[k] || []).push(r); return m; }, {}))
     .map(([k, l]) => ({ k, n: l.length, h: l.reduce((t, r) => t + (r.hrs || 0), 0), $: l.reduce((t, r) => t + (r.price || 0), 0), $n: l.filter((r) => r.price).length, e: l.filter((r) => r.kind === "emergency").length }))
-    .sort((a, b) => (a.k === "Not in the export") - (b.k === "Not in the export") || b.h - a.h);
-  const noSrc = inYear.filter((r) => !r.src).length;
+    .sort((a, b) => (a.k === "No lead source") - (b.k === "No lead source") || b.h - a.h);
+  const noSrc = inYear.filter((r) => !srcOf(r.ref, r)).length;
   const jobs = inYear.slice().sort((a, b) => monthOf(b).localeCompare(monthOf(a)) || (b.hrs || 0) - (a.hrs || 0));
   const md2 = (s) => (s ? new Date(s + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" }) : "—");
   return `<div class="perf">
@@ -1177,9 +1177,9 @@ function urgentScreen() {
   <div class="scroll"><svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:${W}px;height:auto;font-family:Inter,sans-serif" role="img" aria-label="Emergency and priority hours by month">${svg}</svg></div>
   <div class="scroll"><table><thead><tr><th>Month</th><th class="r">Emergency</th><th class="r">Priority</th><th class="r">Jobs</th><th class="r">Hours</th></tr></thead><tbody>${per.slice().reverse().map((x) => `<tr><td>${mLabel(x.m)}</td><td class="r">${x.eN} · ${H(x.eH, 1)}</td><td class="r">${x.pN} · ${H(x.pH, 1)}</td><td class="r">${x.n}</td><td class="r"><b>${H(x.eH + x.pH, 1)}</b></td></tr>`).join("")}</tbody></table></div>
   <h3>Average job by lead source</h3>
-  ${noSrc ? `<p class="note">${noSrc} of these jobs have no lead source: the Visit exports uploaded so far didn't include a <b>Lead Source</b> column (or the job had none). Add that column to the Visit export in SingleOps and upload it again — every upload fills it in.</p>` : ""}
+  ${noSrc ? `<p class="note">${noSrc} of these jobs have no lead source yet. Lead sources come from the SingleOps <b>Job export</b> — upload it (⬆ Upload reports, with or without the other reports); each upload adds to what's saved. A job with no source in SingleOps stays under "No lead source".</p>` : ""}
   <div class="scroll"><table><thead><tr><th>Lead source</th><th class="r">Jobs</th><th class="r">Emergency</th><th class="r">Avg hours</th><th class="r">Avg price</th><th class="r">Total hours</th></tr></thead><tbody>${bySrc.map((x) => `<tr><td>${esc(x.k)}</td><td class="r">${x.n}</td><td class="r">${x.e}</td><td class="r"><b>${H(x.h / x.n, 1)}</b></td><td class="r">${x.$n ? money(x.$ / x.$n) : "—"}</td><td class="r">${H(x.h, 1)}</td></tr>`).join("") || `<tr><td colspan="6" class="mute">No emergency or priority jobs in the last 12 months on file.</td></tr>`}</tbody></table></div>
-  <details class="almost"><summary>The ${jobs.length} jobs</summary><div class="scroll"><table><thead><tr><th>Job</th><th>Client</th><th>Kind</th><th>Sold</th><th>Done</th><th>Lead source</th><th class="r">Hours</th></tr></thead><tbody>${jobs.map((r) => `<tr><td>#${esc(r.ref)}</td><td><b>${esc(r.name || "")}</b> <span class="mute">${esc(r.town || "")}</span></td><td>${r.kind === "emergency" ? "🚨 Emergency" : "⭐ Priority"}</td><td>${md2(r.activeAt)}</td><td>${md2(r.done)}</td><td>${esc(r.src || "—")}</td><td class="r">${H(r.hrs || 0, 1)}</td></tr>`).join("")}</tbody></table></div></details>
+  <details class="almost"><summary>The ${jobs.length} jobs</summary><div class="scroll"><table><thead><tr><th>Job</th><th>Client</th><th>Kind</th><th>Sold</th><th>Done</th><th>Lead source</th><th class="r">Hours</th></tr></thead><tbody>${jobs.map((r) => `<tr><td>#${esc(r.ref)}</td><td><b>${esc(r.name || "")}</b> <span class="mute">${esc(r.town || "")}</span></td><td>${r.kind === "emergency" ? "🚨 Emergency" : "⭐ Priority"}</td><td>${md2(r.activeAt)}</td><td>${md2(r.done)}</td><td>${esc(srcOf(r.ref, r) || "—")}</td><td class="r">${H(r.hrs || 0, 1)}</td></tr>`).join("")}</tbody></table></div></details>
 </div>`;
 }
 
@@ -1576,6 +1576,25 @@ function historyFromVisitCsv(rows, h) {
   }
   return out;
 }
+/* JOB EXPORT → LEAD SOURCE (owner, Dec 16: "it's in the Job export"). The Job export is one row per JOB (job number, e.g.
+   27722) with a lead-source column; visits are "27722-1", "27722-2"… So it is read only for { job#: source } and applied to
+   every visit of that job (visit ref before the "-"). Any header with "source" in it counts (Lead Source, Source, Referral
+   Source…). It is not a backlog file: it never changes the job list. */
+function jobSourcesCsv(rows) {
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const cells = (rows[i] || []).map(nrm);
+    const rc = ["job #", "job number", "ref #", "job no", "job"].map((k) => cells.indexOf(k)).find((x) => x >= 0);
+    if (rc == null) continue;
+    if (cells.includes("remaining hours") || cells.includes("estimated hours") || cells.includes("item name")) return null;   // a Visit / line-item export
+    let sc = cells.indexOf("lead source"); if (sc < 0) sc = cells.findIndex((c) => /source/.test(c)); if (sc < 0) return null;
+    const out = {};
+    for (let k = i + 1; k < rows.length; k++) { const r = rows[k] || []; const id = refv(r[rc]).split("-")[0]; const src = strv(r[sc]); if (id && /^\d/.test(id) && src) out[id] = src.slice(0, 60); }
+    return { map: out, col: rows[i][sc] };
+  }
+  return null;
+}
+const jobOf = (ref) => String(ref || "").split("-")[0];
+const srcOf = (ref, h) => h.src || (PERF && PERF.jobSrc ? PERF.jobSrc[jobOf(ref)] : "") || "";
 const stripHtml = (x) => strv(x).replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\n{2,}/g, "\n").trim();
 /* STUMP WORK = three categories, always kept apart from the tree work and from each other (owner, Dec 3):
    STUMP GRINDING · STUMP DEBRIS REMOVAL · SOIL & SEED INSTALLATION. Labor lines carry HOURS; service lines carry
@@ -1668,8 +1687,19 @@ async function load(list) {
       VISIT_HIST = historyFromVisitCsv(visit.rows, isVisit(visit));
       m.checks = [["info", "Loaded from SingleOps exports", `Capacity, priority work and time off are the ones saved from the last workbook upload${m.planFrom ? ` (${m.planFrom})` : ""}. Upload the workbook again whenever you want to refresh them — it won't touch the job list.`]];
     }
+    let jobSrc = null;
     for (const c of csvs) {
       if (c === visit) continue;
+      const js = jobSourcesCsv(c.rows);
+      if (js) { jobSrc = { ...(jobSrc || {}), ...js.map }; c.done = true; out.push(`${c.f.name}: Job export — lead source ("${js.col}") for ${Object.keys(js.map).length} jobs.`); }
+    }
+    if (jobSrc) {
+      try { await API("planner/history", { method: "POST", body: JSON.stringify({ jobSrc }) }); PERF = null; out.push("Lead sources saved for the Priority Hours tab."); }
+      catch (e) { out.push(`Lead sources NOT saved (${e.message}).`); }
+      if (!m && !csvs.some((c) => c !== visit && !c.done)) { showMsg(out); drop.textContent = "⬆ Upload reports"; render(true); return; }
+    }
+    for (const c of csvs) {
+      if (c === visit || c.done) continue;
       const target = m || before; if (!target) throw new Error("Upload the Visit export (or the workbook) first, then the line items.");
       const r = lineItemsCsv(c.rows, target);
       if (!r) { out.push(`${c.f.name}: not recognised (expected a Visit export or a line-item report).`); continue; }

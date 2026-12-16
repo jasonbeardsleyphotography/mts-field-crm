@@ -376,16 +376,16 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     `gtc-perf-range`). Shows: tiles, a bar of where starts landed (early / in range / ≤1 / 1–2 / 2–4 / 4+ wk late), tables by month
     started / month sold / promise / rep, worst late starts, not-started-and-past-range. Needs the Visit export with ALL stages.
     Tests: `$SP/perf.cjs` (page + upload), `$SP/dt/t.mjs` (server route with fake Blobs).
-  - DEC 16 (v170, BUILT NOT RELEASED): FIND WORK TAG FILTER = ALL TAGS (owner: "all the possible tags … in includes and excludes"). Before,
+  - DEC 16 (v170, RELEASED Dec 16): FIND WORK TAG FILTER = ALL TAGS (owner: "all the possible tags … in includes and excludes"). Before,
     only tags on the current upload's jobs showed (#N PERSON / 08 never). Now `tagBox` offers all 71 SingleOps job tags in both boxes
     (`src/dispatch/schedule/alltags.json` = [groupLabel, tags[]] generated from singleOpsCatalog.js — COPIED, not imported; regenerate
     if that list changes), Access / Required / Equipment always shown, the rest under "All other tags (n)" (open by default, open/closed
     remembered per box in FW.moreOpen), plus "Other" for tags on jobs that aren't on the list. Tags no listed job has are dimmed
     (.chip.zero) but pickable. Test: `$SP/tags.cjs`.
-  - DEC 16 (v170, BUILT NOT RELEASED): SEASON BUTTONS show HOURS too (owner): each Find work season box = label, job count, then
+  - DEC 16 (v170, RELEASED Dec 16): SEASON BUTTONS show HOURS too (owner): each Find work season box = label, job count, then
     "<days> · <hours>" with the hours in light grey (`.sea em`, H() in the OSH/SH unit; sum of hoursOf for jobs carrying that season tag
     in the current list, only when n > 0). Test: `$SP/seas.cjs`.
-  - DEC 16 (v170, BUILT NOT RELEASED): PRIORITY HOURS TAB (owner: "jobs with either priority tag and emergency … by month over the last
+  - DEC 16 (v170, RELEASED Dec 16): PRIORITY HOURS TAB (owner: "jobs with either priority tag and emergency … by month over the last
     year … monthly chart of hours … average job by lead source"). Schedule → Priority Hours (`urgentScreen`, hash #urgent). Reads the SAME
     planner/history as Performance: visits whose tags contain EMERGENCY (red) or PRIORITY (pink); 12 months ending this month, by month
     SOLD (activeAt) or DONE (switch `gtc-urg-by`); stacked SVG bars + month table; tiles (total hours, jobs, average job, per month).
@@ -394,6 +394,10 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     column name NOT confirmed against a real SingleOps export (no sample had one); visits without it show "Not in the export" + a
     note to add the column. Table: jobs, emergencies, avg hours, avg price, total hours per source; fold-away list of the jobs.
     Test: `$SP/urg.cjs`.
+    LEAD SOURCE COMES FROM THE JOB EXPORT (owner, Dec 16). `jobSourcesCsv` recognises a CSV with a job-number header (Job # / Ref # …),
+    a header containing "source" and NO Remaining/Estimated Hours / Item Name → { job#: source } POSTed as `jobSrc` to planner/history
+    (merged server-side, stored beside `visits`); `srcOf(ref, h)` = the visit's own src, else jobSrc[ref before "-"]. A Job-export-only
+    upload changes nothing else (no model save). Test: `$SP/urg2.cjs`, `$SP/dt/t2.mjs`.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.

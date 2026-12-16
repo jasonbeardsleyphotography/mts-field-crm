@@ -299,15 +299,18 @@ export default async (req) => {
   }
   if (route === "planner/history" && method === "POST") {
     const b = await body();
-    const v = b && b.visits && typeof b.visits === "object" && !Array.isArray(b.visits) ? b.visits : null;
-    if (!v || Object.keys(v).length > 30000) return json({ error: "bad_data" }, 400);
+    const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+    const v = obj(b && b.visits), js = obj(b && b.jobSrc);           // jobSrc = { job#: lead source } from the Job export
+    if ((!v && !js) || (v && Object.keys(v).length > 30000) || (js && Object.keys(js).length > 30000)) return json({ error: "bad_data" }, 400);
     let cur = {}; try { cur = JSON.parse((await D().get("planner/history")) || "{}"); } catch {}
     const visits = { ...(cur.visits || (await histSeed())) };
-    for (const [ref, rec] of Object.entries(v)) if (/^[\w-]{1,20}$/.test(ref) && rec && typeof rec === "object" && rec.activeAt) visits[ref] = rec;
-    const text = JSON.stringify({ visits, at: Date.now(), by: me.name || me.email, seeded: cur.seeded || 0 });
+    if (v) for (const [ref, rec] of Object.entries(v)) if (/^[\w-]{1,20}$/.test(ref) && rec && typeof rec === "object" && rec.activeAt) visits[ref] = rec;
+    const jobSrc = { ...(cur.jobSrc || {}) };
+    if (js) for (const [job, src] of Object.entries(js)) if (/^[\w-]{1,20}$/.test(job) && typeof src === "string" && src.trim()) jobSrc[job] = src.trim().slice(0, 60);
+    const text = JSON.stringify({ visits, jobSrc, at: Date.now(), by: me.name || me.email, seeded: cur.seeded || 0 });
     if (text.length > 4_500_000) return json({ error: "too_big" }, 413);
     await D().set("planner/history", text);
-    return json({ ok: true, count: Object.keys(visits).length });
+    return json({ ok: true, count: Object.keys(visits).length, sources: Object.keys(jobSrc).length });
   }
   if (route === "planner/edit" && method === "POST") {
     const b = await body();
