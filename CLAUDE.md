@@ -376,6 +376,12 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     `gtc-perf-range`). Shows: tiles, a bar of where starts landed (early / in range / ≤1 / 1–2 / 2–4 / 4+ wk late), tables by month
     started / month sold / promise / rep, worst late starts, not-started-and-past-range. Needs the Visit export with ALL stages.
     Tests: `$SP/perf.cjs` (page + upload), `$SP/dt/t.mjs` (server route with fake Blobs).
+  - DEC 16 (v170, BUILT NOT RELEASED): FIND WORK TAG FILTER = ALL TAGS (owner: "all the possible tags … in includes and excludes"). Before,
+    only tags on the current upload's jobs showed (#N PERSON / 08 never). Now `tagBox` offers all 71 SingleOps job tags in both boxes
+    (`src/dispatch/schedule/alltags.json` = [groupLabel, tags[]] generated from singleOpsCatalog.js — COPIED, not imported; regenerate
+    if that list changes), Access / Required / Equipment always shown, the rest under "All other tags (n)" (open by default, open/closed
+    remembered per box in FW.moreOpen), plus "Other" for tags on jobs that aren't on the list. Tags no listed job has are dimmed
+    (.chip.zero) but pickable. Test: `$SP/tags.cjs`.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.

@@ -12,6 +12,7 @@ import GEO from "./geo.json";
    Booking"). Built in, so zones never depend on the workbook: it wins over an uploaded Zones sheet, and hand edits in
    Planning → Zones (edits.zones) win over it. zones.json = { zip: [town, rep, zone] }. */
 import ZIP_LIST from "./zones.json";
+import ALL_TAGS from "./alltags.json";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 const builtinZones = Object.fromEntries(Object.entries(ZIP_LIST).map(([z, [town, rep, zone]]) => [z, { town, rep, zone }]));
@@ -652,7 +653,7 @@ const hasTag = (j, t) => j.tags.some((x) => tnorm(x) === tnorm(t));
 let FW = { sizes: [], inc: { tags: [], all: false }, exc: { tags: [], all: false }, seasons: {}, zones: [], ready: true, sched: true, hop: ">=", hv: "", warn: "", q: "", sort: "urgent", short: [], open: "" };
 try { FW = { ...FW, ...store.get("gtc-find-v3", {}), open: "" }; } catch {}
 let _fwKey = "";
-const saveFW = () => { const k = JSON.stringify({ ...FW, open: "", short: [], railOpen: 0 }); if (k !== _fwKey) { _fwKey = k; SHOWN = 60; } store.set("gtc-find-v3", { ...FW, open: "" }); };
+const saveFW = () => { const k = JSON.stringify({ ...FW, open: "", short: [], railOpen: 0, moreOpen: 0 }); if (k !== _fwKey) { _fwKey = k; SHOWN = 60; } store.set("gtc-find-v3", { ...FW, open: "" }); };
 const sizeOf = (j) => j.tags.map((t) => +(t.match(/^#(\d) PERSON/) || [])[1]).filter(Boolean);
 function passTagsFW(j) {
   if (FW.sizes.length && !sizeOf(j).some((n) => FW.sizes.includes(n))) return false;
@@ -668,17 +669,30 @@ function passHours(j) {
 }
 const seasonPass = (j) => { const ks = seasonKeys(j); return !ks.length || ks.some((k) => FW.seasons[k] !== false); };
 const crewDayH = () => 3 * OSH_DAY;
+/* TAG FILTER — ALL TAGS (owner, Dec 16: "I need all the possible tags … in includes and excludes"). Before, only tags found on
+   the jobs of the current upload showed (the rest hid under "More tags", and #N PERSON / 08 season tags were never offered).
+   Now every SingleOps job tag (alltags.json = the 71 tags of the field app's SingleOps list, in SingleOps' groups — copied,
+   Dispatch never imports field-app code) is offered in both boxes, grouped; any tag on a job that isn't on that list shows
+   under "Other". Tags no listed job carries are dimmed (count 0) but can still be picked. */
 function tagBox(kind, base) {
-  const box = FW[kind], other = {};
-  const main = new Map([...AERIAL, ...EQUIP]);
-  base.forEach((j) => j.tags.forEach((t) => { if (/^0[23] /.test(t) && ![...main.keys()].some((k) => tnorm(k) === tnorm(t))) main.set(t, t.replace(/^\d\d /, "")); else if (!/^0[238] |^#/.test(t)) other[t] = (other[t] || 0) + 1; }));
-  const n = (t) => base.filter((j) => hasTag(j, t)).length;
-  const chip = (t, l) => `<button class="chip sm tc" style="${tagStyle(t)}" title="${kind === "inc" ? "Include" : "Exclude"} jobs tagged ${esc(t)}" data-${kind}="${esc(t)}" data-s="${box.tags.some((x) => tnorm(x) === tnorm(t)) ? (kind === "inc" ? "in" : "out") : ""}">${box.tags.some((x) => tnorm(x) === tnorm(t)) ? (kind === "inc" ? "✓ " : "✕ ") : ""}${esc(l)}<span class="c">${n(t)}</span></button>`;
-  const oth = Object.keys(other).sort(), picked = oth.filter((t) => box.tags.includes(t)).length;
+  const box = FW[kind];
+  const short = new Map([...AERIAL, ...EQUIP]);
+  const known = new Set(ALL_TAGS.flatMap(([, ts]) => ts.map(tnorm)));
+  const extra = {}; base.forEach((j) => j.tags.forEach((t) => { if (!known.has(tnorm(t))) extra[t] = 1; }));
+  const counts = {}; base.forEach((j) => j.tags.forEach((t) => { const k = tnorm(t); counts[k] = (counts[k] || 0) + 1; }));
+  const n = (t) => counts[tnorm(t)] || 0;
+  const label = (t) => { for (const [k, l] of short) if (tnorm(k) === tnorm(t)) return l; return t.replace(/^\d\d /, ""); };
+  const chip = (t) => { const on = box.tags.some((x) => tnorm(x) === tnorm(t)), c = n(t);
+    return `<button class="chip sm tc${c || on ? "" : " zero"}" style="${tagStyle(t)}" title="${kind === "inc" ? "Include" : "Exclude"} jobs tagged ${esc(t)}${c ? "" : " (none in this list)"}" data-${kind}="${esc(t)}" data-s="${on ? (kind === "inc" ? "in" : "out") : ""}">${on ? (kind === "inc" ? "✓ " : "✕ ") : ""}${esc(label(t))}<span class="c">${c}</span></button>`; };
+  const groups = [...ALL_TAGS, ...(Object.keys(extra).length ? [["Other", Object.keys(extra).sort()]] : [])];
+  const top = groups.filter(([g]) => /^(Access|Required|Equipment)$/.test(g));
+  const rest = groups.filter(([g]) => !/^(Access|Required|Equipment)$/.test(g));
+  const picked = rest.reduce((a, [, ts]) => a + ts.filter((t) => box.tags.some((x) => tnorm(x) === tnorm(t))).length, 0);
+  const open = FW.moreOpen ? FW.moreOpen[kind] !== false : true;
+  const row = ([g, ts]) => `<div class="tgl">${esc(g)}</div><div class="chips">${ts.map(chip).join("")}</div>`;
   return `<div class="tbox ${kind}"><div class="tbh"><b>${kind === "inc" ? "Include" : "Exclude"}</b><div class="seg xs"><button data-${kind}mode="any" aria-pressed="${!box.all}" title="${kind === "inc" ? "Show jobs with at least one of the picked tags" : "Hide jobs with any of the picked tags"}">Any</button><button data-${kind}mode="all" aria-pressed="${box.all}" title="${kind === "inc" ? "Show only jobs with every picked tag" : "Hide only jobs with every picked tag"}">All</button></div>${box.tags.length ? `<button class="lnk" data-${kind}clear="1">clear</button>` : ""}</div>
-    <div class="chips">${[...main].filter(([t]) => /^02 /.test(t)).map(([t, l]) => chip(t, l)).join("")}</div>
-    <div class="chips">${[...main].filter(([t]) => /^03 /.test(t)).map(([t, l]) => chip(t, l)).join("")}</div>
-    <details${picked ? " open" : ""}><summary class="small mute">More tags${picked ? ` · ${picked}` : ""}</summary><div class="chips">${oth.map((t) => chip(t, t.replace(/^\d\d /, ""))).join("")}</div></details></div>`;
+    ${top.map(row).join("")}
+    <details data-more="${kind}"${open ? " open" : ""}><summary class="small mute">All other tags (${rest.reduce((a, [, ts]) => a + ts.length, 0)})${picked ? ` · ${picked} picked` : ""}</summary>${rest.map(row).join("")}</details></div>`;
 }
 function findScreen() {
   const cd = crewDayH(), words = FW.q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1347,6 +1361,10 @@ pane.addEventListener("change", (e) => {
   if (t.id === "crews") { edits.crews = +t.value || 0; saveEdits(); return render(true); }
   if (t.id === "rate") { edits.rate = +t.value || 0; saveEdits(); return render(true); }
 });
+pane.addEventListener("toggle", (e) => {   // remember whether "All other tags" is open in each box (the page re-draws often)
+  const d = e.target; if (!d || !d.dataset || !d.dataset.more) return;
+  FW.moreOpen = { ...(FW.moreOpen || {}), [d.dataset.more]: d.open }; saveFW();
+}, true);
 pane.addEventListener("click", (e) => {
   const rowEl = e.target.closest("[data-row]"); if (rowEl && !e.target.closest("input,button,a,textarea,select,form")) { FW.open = FW.open === rowEl.dataset.row ? "" : rowEl.dataset.row; return render(true); }
   const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
