@@ -382,6 +382,9 @@ clipboard copies and iPhone Shortcuts) are skipped on a laptop/Chromebook, even 
     if that list changes), Access / Required / Equipment always shown, the rest under "All other tags (n)" (open by default, open/closed
     remembered per box in FW.moreOpen), plus "Other" for tags on jobs that aren't on the list. Tags no listed job has are dimmed
     (.chip.zero) but pickable. Test: `$SP/tags.cjs`.
+  - DEC 16 (v170, BUILT NOT RELEASED): SEASON BUTTONS show HOURS too (owner): each Find work season box = label, job count, then
+    "<days> · <hours>" with the hours in light grey (`.sea em`, H() in the OSH/SH unit; sum of hoursOf for jobs carrying that season tag
+    in the current list, only when n > 0). Test: `$SP/seas.cjs`.
   - 💬 COMMS is a button beside ✎ MAKE NOTE (desktop + phone) → `Comms` in a Sheet. WEEKENDS switch moved to the bottom bar
     (`.ybar`). DAY SHEET button REMOVED. The yard no longer reads `sched.<day>` (old Schedule) — `crewJobs` is empty, so MAKE NOTE
     = people + equipment only (owner's choice) and crews show no job warnings.
